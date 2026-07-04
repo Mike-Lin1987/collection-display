@@ -1,0 +1,158 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model Category {
+  id            String   @id @default(uuid())
+  slug          String   @unique
+  name          String
+  description   String?
+  coverImageUrl String?
+  sortOrder     Int      @default(0)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  items           Item[]
+  duplicateChecks DuplicateCheck[]
+  aiRecognitionRuns AiRecognitionRun[]
+
+  @@index([sortOrder])
+  @@map("categories")
+}
+
+model Item {
+  id               String    @id @default(uuid())
+  categoryId       String
+  name             String
+  brand            String?
+  series           String?
+  modelNo          String?
+  year             Int?
+  description      String?
+  mainImageUrl     String?
+  imageHash        String?
+  purchaseDate     DateTime?
+  purchaseLocation String?
+  price            Decimal?  @db.Decimal(12, 2)
+  currency         String?
+  status           String    @default("全新")
+  quantity         Int       @default(1)
+  isDuplicate      Boolean   @default(false)
+  duplicateOfItemId String?
+  searchText       String
+  aiIdentified      Boolean   @default(false)
+  aiIdentificationConfidence Int?
+  aiLastCheckedAt   DateTime?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  category        Category    @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  duplicateOfItem Item?       @relation("ItemDuplicates", fields: [duplicateOfItemId], references: [id], onDelete: SetNull)
+  duplicates      Item[]      @relation("ItemDuplicates")
+  images          ItemImage[]
+  itemTags        ItemTag[]
+  confirmedAiRecognitionRuns AiRecognitionRun[] @relation("AiRecognitionConfirmedItem")
+
+  @@index([categoryId])
+  @@index([name])
+  @@index([brand])
+  @@index([series])
+  @@index([modelNo])
+  @@index([year])
+  @@index([status])
+  @@index([imageHash])
+  @@map("items")
+}
+
+model ItemImage {
+  id        String   @id @default(uuid())
+  itemId    String
+  imageUrl  String
+  imageHash String?
+  sortOrder Int      @default(0)
+  createdAt DateTime @default(now())
+
+  item Item @relation(fields: [itemId], references: [id], onDelete: Cascade)
+
+  @@index([itemId])
+  @@index([imageHash])
+  @@map("itemImages")
+}
+
+model Tag {
+  id        String    @id @default(uuid())
+  name      String    @unique
+  createdAt DateTime  @default(now())
+  itemTags  ItemTag[]
+
+  @@map("tags")
+}
+
+model ItemTag {
+  itemId String
+  tagId  String
+
+  item Item @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  tag  Tag  @relation(fields: [tagId], references: [id], onDelete: Cascade)
+
+  @@id([itemId, tagId])
+  @@map("itemTags")
+}
+
+model DuplicateCheck {
+  id               String   @id @default(uuid())
+  uploadedImageUrl String?
+  inputName        String?
+  categoryId       String?
+  candidates       Json
+  finalDecision    String?
+  createdAt        DateTime @default(now())
+
+  category Category? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+
+  @@index([categoryId])
+  @@map("duplicateChecks")
+}
+
+model AiRecognitionRun {
+  id              String   @id @default(uuid())
+  imageUrl        String
+  imageHash       String?
+  categoryId      String?
+  userHint        String?
+  model           String
+  status          String   @default("pending")
+  summary         String?
+  candidates      Json
+  matchedItems    Json?
+  rawResponse     Json?
+  error           String?
+  finalDecision   String?
+  confirmedItemId String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  category      Category? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  confirmedItem Item?    @relation("AiRecognitionConfirmedItem", fields: [confirmedItemId], references: [id], onDelete: SetNull)
+
+  @@index([categoryId])
+  @@index([status])
+  @@index([finalDecision])
+  @@index([confirmedItemId])
+  @@map("aiRecognitionRuns")
+}
+
+model Setting {
+  id        String   @id @default(uuid())
+  key       String   @unique
+  value     Json
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("settings")
+}
