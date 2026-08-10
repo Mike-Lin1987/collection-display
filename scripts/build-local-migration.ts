@@ -216,6 +216,17 @@ async function main() {
     });
   }
 
+  categories.push({
+    id: "category-tomica",
+    slug: "tomica",
+    name: "多美小汽車",
+    description: "TOMICA 多美小汽車與相關模型收藏。",
+    coverImageKey: null,
+    sortOrder: categories.length,
+    createdAt: new Date(0).toISOString(),
+    updatedAt: new Date(0).toISOString(),
+  });
+
   const tags = Array.from(tagNames)
     .sort((a, b) => a.localeCompare(b, "zh-Hant"))
     .map((name) => ({ id: stableId("tag", name), name, createdAt: new Date(0).toISOString() }));
@@ -230,7 +241,7 @@ async function main() {
       key: "collectionPreferences",
       value: {
         tags: tags.map((tag) => tag.name),
-        brands: ["Pokemon Center", "Nintendo"],
+        brands: ["Pokemon Center", "Nintendo", "TOMICA"],
         statuses: ["收藏中", "展示中", "收納中", "重複收藏"],
       },
       createdAt: new Date(0).toISOString(),
@@ -247,7 +258,7 @@ async function main() {
     assets: assets.length,
   };
 
-  if (expected.categories !== 2 || expected.items !== 36 || expected.assets !== 36) {
+  if (expected.categories !== 3 || expected.items !== 36 || expected.assets !== 36) {
     throw new Error(`Unexpected migration totals: ${JSON.stringify(expected)}`);
   }
 
