@@ -29,6 +29,19 @@ type Summary = {
   missingAssets: string[];
 };
 
+type ReconciliationReport = {
+  matches: boolean;
+  actual: Summary;
+  countMismatches: string[];
+  missingIds: string[];
+  unexpectedIds: string[];
+  metadataMismatches: string[];
+  missingRelations: string[];
+  unexpectedRelations: string[];
+  missingAssets: string[];
+  checksumMismatches: string[];
+};
+
 async function jsonResult<T>(response: Response) {
   const result = (await response.json()) as T & { error?: string };
   if (!response.ok) throw new Error(result.error || "操作失敗。");
@@ -40,7 +53,7 @@ export function MigrationImporter() {
   const [imageFiles, setImageFiles] = useState<File[]>([]);
   const [progress, setProgress] = useState({ current: 0, total: 0 });
   const [message, setMessage] = useState<string | null>(null);
-  const [summary, setSummary] = useState<Summary | null>(null);
+  const [report, setReport] = useState<ReconciliationReport | null>(null);
   const [busy, setBusy] = useState(false);
 
   async function startImport() {
@@ -51,7 +64,7 @@ export function MigrationImporter() {
 
     setBusy(true);
     setMessage(null);
-    setSummary(null);
+    setReport(null);
     try {
       const manifest = JSON.parse(await manifestFile.text()) as Manifest;
       if (manifest.version !== 1 || !Array.isArray(manifest.assets)) {
@@ -86,9 +99,19 @@ export function MigrationImporter() {
         setProgress({ current: index + 1, total: manifest.assets.length });
       }
 
-      const result = await jsonResult<{ summary: Summary }>(await fetch("/api/migration"));
-      setSummary(result.summary);
-      setMessage(result.summary.missingAssets.length ? "匯入完成，但仍有圖片缺漏。" : "搬移與圖片對帳完成。");
+      const result = await jsonResult<{ report: ReconciliationReport }>(
+        await fetch("/api/migration", {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(manifest),
+        }),
+      );
+      setReport(result.report);
+      setMessage(
+        result.report.matches
+          ? "搬移完成；數量、識別碼、欄位、關聯與圖片校驗碼全部相符。"
+          : "匯入完成，但對帳發現差異，請先不要切換舊網站。",
+      );
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "搬移失敗。");
     } finally {
@@ -151,17 +174,26 @@ export function MigrationImporter() {
           {progress.total ? `${progress.current} / ${progress.total} 張` : "等待開始"}
         </p>
         {message ? <p className="mt-4 text-sm leading-6 text-stone-700">{message}</p> : null}
-        {summary ? (
+        {report ? (
           <div className="mt-5 border-t border-stone-100 pt-5 text-sm text-stone-700">
-            <div className="flex items-center gap-2 font-medium text-emerald-700">
+            <div className={`flex items-center gap-2 font-medium ${report.matches ? "text-emerald-700" : "text-red-700"}`}>
               <CheckCircle2 className="h-4 w-4" />
-              目的地對帳
+              {report.matches ? "完整對帳通過" : "對帳有差異"}
             </div>
             <dl className="mt-3 grid grid-cols-2 gap-3">
-              <div><dt className="text-stone-500">分類</dt><dd>{summary.categories}</dd></div>
-              <div><dt className="text-stone-500">收藏品</dt><dd>{summary.items}</dd></div>
-              <div><dt className="text-stone-500">圖片</dt><dd>{summary.referencedAssets}</dd></div>
-              <div><dt className="text-stone-500">缺少圖片</dt><dd>{summary.missingAssets.length}</dd></div>
+              <div><dt className="text-stone-500">分類</dt><dd>{report.actual.categories}</dd></div>
+              <div><dt className="text-stone-500">收藏品</dt><dd>{report.actual.items}</dd></div>
+              <div><dt className="text-stone-500">圖片</dt><dd>{report.actual.referencedAssets}</dd></div>
+              <div><dt className="text-stone-500">差異</dt><dd>{
+                report.countMismatches.length +
+                report.missingIds.length +
+                report.unexpectedIds.length +
+                report.metadataMismatches.length +
+                report.missingRelations.length +
+                report.unexpectedRelations.length +
+                report.missingAssets.length +
+                report.checksumMismatches.length
+              }</dd></div>
             </dl>
           </div>
         ) : null}

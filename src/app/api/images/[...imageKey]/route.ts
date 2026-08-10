@@ -1,4 +1,5 @@
 import { env } from "cloudflare:workers";
+import { isImageReferenced } from "@/lib/imageReferences";
 
 type ImageRouteContext = {
   params: Promise<{ imageKey: string[] }>;
@@ -19,21 +20,6 @@ function validSegments(segments: string[]) {
   );
 }
 
-async function isReferencedImage(imageKey: string) {
-  const reference = await env.DB.prepare(
-    `SELECT 1 AS present FROM categories WHERE cover_image_key = ?
-     UNION ALL
-     SELECT 1 AS present FROM items WHERE main_image_key = ?
-     UNION ALL
-     SELECT 1 AS present FROM item_images WHERE image_key = ?
-     LIMIT 1`,
-  )
-    .bind(imageKey, imageKey, imageKey)
-    .first<{ present: number }>();
-
-  return Boolean(reference?.present);
-}
-
 export async function GET(_request: Request, context: ImageRouteContext) {
   const { imageKey: segments } = await context.params;
   if (!validSegments(segments)) {
@@ -41,7 +27,7 @@ export async function GET(_request: Request, context: ImageRouteContext) {
   }
 
   const imageKey = segments.join("/");
-  if (!(await isReferencedImage(imageKey))) {
+  if (!(await isImageReferenced(imageKey))) {
     return Response.json({ error: "找不到圖片。" }, { status: 404 });
   }
 

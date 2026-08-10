@@ -105,7 +105,7 @@ describe("Collection Item storage", () => {
       mainImageUrl: "/api/images/items/new/main.jpg",
       imageHash: "11110000",
       purchaseLocation: "東京",
-      price: 1200,
+      price: "1200",
       currency: "JPY",
       status: "展示中",
       quantity: 1,

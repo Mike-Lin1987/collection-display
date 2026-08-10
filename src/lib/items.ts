@@ -252,7 +252,7 @@ function itemBindings(data: ItemInput, tags: string[]) {
     imageHash: data.imageHash || null,
     purchaseDate: data.purchaseDate || null,
     purchaseLocation: data.purchaseLocation || null,
-    price: data.price === null || data.price === undefined ? null : String(data.price),
+    price: data.price ?? null,
     currency: data.currency || "TWD",
     status: data.status || "收藏中",
     quantity: data.quantity || 1,

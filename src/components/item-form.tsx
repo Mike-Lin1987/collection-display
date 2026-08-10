@@ -133,7 +133,7 @@ export function ItemForm({ categories, item }: ItemFormProps) {
       imageHash,
       purchaseDate,
       purchaseLocation,
-      price: price ? Number(price) : null,
+      price: price || null,
       currency,
       status,
       quantity: Number(quantity || 1),
@@ -328,7 +328,7 @@ export function ItemForm({ categories, item }: ItemFormProps) {
             </label>
             <label className="space-y-2">
               <span className={labelClass}>價格</span>
-              <input type="number" value={price} onChange={(event) => setPrice(event.target.value)} className={inputClass} />
+              <input type="number" min="0" step="any" inputMode="decimal" value={price} onChange={(event) => setPrice(event.target.value)} className={inputClass} />
             </label>
             <label className="space-y-2">
               <span className={labelClass}>幣別</span>

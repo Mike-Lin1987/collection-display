@@ -164,6 +164,7 @@ async function main() {
 
     const manifest = {
       version: 1,
+      source: "legacy-postgres-export",
       exportedAt: new Date().toISOString(),
       expected: {
         categories: categories.length,

@@ -4,6 +4,7 @@ import {
   getMigrationSummary,
   importMigrationRecords,
   uploadMigrationImage,
+  verifyMigration,
 } from "./migration";
 
 const manifest = {
@@ -130,5 +131,32 @@ describe("Sites migration import", () => {
         manifest.assets[0].sha256,
       ),
     ).rejects.toThrow("校驗碼");
+  });
+
+  it("reconciles source identifiers, metadata, relations, and image checksums", async () => {
+    await importMigrationRecords(manifest);
+    await uploadMigrationImage(
+      "items/item-migration/main.jpg",
+      new File([new Uint8Array([1, 2, 3])], "item.jpg", { type: "image/jpeg" }),
+      manifest.assets[0].sha256,
+    );
+
+    await expect(verifyMigration(manifest)).resolves.toMatchObject({
+      matches: true,
+      missingIds: [],
+      metadataMismatches: [],
+      missingRelations: [],
+      missingAssets: [],
+      checksumMismatches: [],
+    });
+
+    await env.DB.prepare("UPDATE items SET description = ? WHERE id = ?")
+      .bind("不正確的簡介", "item-migration")
+      .run();
+
+    await expect(verifyMigration(manifest)).resolves.toMatchObject({
+      matches: false,
+      metadataMismatches: ["items:item-migration"],
+    });
   });
 });

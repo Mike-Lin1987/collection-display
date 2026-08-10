@@ -3,6 +3,7 @@ import "server-only";
 import { env } from "cloudflare:workers";
 import { z } from "zod";
 import { getDb } from "./db";
+import { getReferencedImageKeys } from "./imageReferences";
 import { imageUrlFromKey } from "./imageUrl";
 
 const timestamp = z.string().min(1);
@@ -332,19 +333,157 @@ export async function getMigrationSummary() {
       itemTags: number;
       settings: number;
     }>();
-  const references = await db
-    .prepare(
-      `SELECT cover_image_key AS imageKey FROM categories WHERE cover_image_key IS NOT NULL
-       UNION SELECT main_image_key AS imageKey FROM items WHERE main_image_key IS NOT NULL
-       UNION SELECT image_key AS imageKey FROM item_images`,
-    )
-    .all<{ imageKey: string }>();
-  const keys = references.results.map((row) => row.imageKey);
+  const keys = await getReferencedImageKeys();
   const existence = await Promise.all(keys.map(async (key) => ({ key, exists: Boolean(await env.IMAGES.head(key)) })));
 
   return {
     ...(counts || { categories: 0, items: 0, itemImages: 0, tags: 0, itemTags: 0, settings: 0 }),
     referencedAssets: keys.length,
     missingAssets: existence.filter((result) => !result.exists).map((result) => result.key),
+  };
+}
+
+function canonical(value: unknown): unknown {
+  if (value === undefined) return null;
+  if (value && typeof value === "object" && !Array.isArray(value)) {
+    return Object.fromEntries(
+      Object.entries(value as Record<string, unknown>)
+        .sort(([left], [right]) => left.localeCompare(right))
+        .map(([key, nested]) => [key, canonical(nested)]),
+    );
+  }
+  if (Array.isArray(value)) return value.map(canonical);
+  return value;
+}
+
+function sameRecord(expected: Record<string, unknown>, actual: Record<string, unknown>) {
+  return JSON.stringify(canonical(expected)) === JSON.stringify(canonical(actual));
+}
+
+function compareTable(
+  table: string,
+  expectedRows: Array<Record<string, unknown>>,
+  actualRows: Array<Record<string, unknown>>,
+) {
+  const expectedById = new Map(expectedRows.map((row) => [String(row.id), row]));
+  const actualById = new Map(actualRows.map((row) => [String(row.id), row]));
+  return {
+    missingIds: [...expectedById.keys()]
+      .filter((id) => !actualById.has(id))
+      .map((id) => `${table}:${id}`),
+    unexpectedIds: [...actualById.keys()]
+      .filter((id) => !expectedById.has(id))
+      .map((id) => `${table}:${id}`),
+    metadataMismatches: [...expectedById.entries()]
+      .filter(([id, expected]) => {
+        const actual = actualById.get(id);
+        return actual ? !sameRecord(expected, actual) : false;
+      })
+      .map(([id]) => `${table}:${id}`),
+  };
+}
+
+export async function verifyMigration(input: unknown) {
+  const manifest = migrationManifestSchema.parse(input);
+  validateRelations(manifest);
+  const db = getDb();
+  const [actual, categories, items, itemImages, tags, itemTags, settings] = await Promise.all([
+    getMigrationSummary(),
+    db.prepare(
+      `SELECT id, slug, name, description, cover_image_key AS coverImageKey,
+              sort_order AS sortOrder, created_at AS createdAt, updated_at AS updatedAt
+       FROM categories`,
+    ).all<Record<string, unknown>>(),
+    db.prepare(
+      `SELECT id, category_id AS categoryId, name, brand, series, model_no AS modelNo, year,
+              description, main_image_key AS mainImageKey, image_hash AS imageHash,
+              purchase_date AS purchaseDate, purchase_location AS purchaseLocation, price,
+              currency, status, quantity, is_duplicate AS isDuplicate,
+              duplicate_of_item_id AS duplicateOfItemId, search_text AS searchText,
+              created_at AS createdAt, updated_at AS updatedAt
+       FROM items`,
+    ).all<Record<string, unknown>>(),
+    db.prepare(
+      `SELECT id, item_id AS itemId, image_key AS imageKey, image_hash AS imageHash,
+              sort_order AS sortOrder, created_at AS createdAt FROM item_images`,
+    ).all<Record<string, unknown>>(),
+    db.prepare("SELECT id, name, created_at AS createdAt FROM tags").all<Record<string, unknown>>(),
+    db.prepare("SELECT item_id AS itemId, tag_id AS tagId FROM item_tags").all<Record<string, unknown>>(),
+    db.prepare(
+      "SELECT id, key, value, created_at AS createdAt, updated_at AS updatedAt FROM settings",
+    ).all<Record<string, unknown>>(),
+  ]);
+
+  const normalizedItems = items.results.map((item) => ({
+    ...item,
+    isDuplicate: Boolean(item.isDuplicate),
+  }));
+  const normalizedSettings = settings.results.map((setting) => ({
+    ...setting,
+    value: typeof setting.value === "string" ? JSON.parse(setting.value) : setting.value,
+  }));
+  const tableComparisons = [
+    compareTable("categories", manifest.categories, categories.results),
+    compareTable("items", manifest.items, normalizedItems),
+    compareTable("itemImages", manifest.itemImages, itemImages.results),
+    compareTable("tags", manifest.tags, tags.results),
+    compareTable("settings", manifest.settings, normalizedSettings),
+  ];
+  const expectedRelations = new Set(
+    manifest.itemTags.map((relation) => `${relation.itemId}:${relation.tagId}`),
+  );
+  const actualRelations = new Set(
+    itemTags.results.map((relation) => `${String(relation.itemId)}:${String(relation.tagId)}`),
+  );
+  const missingRelations = [...expectedRelations].filter((key) => !actualRelations.has(key));
+  const unexpectedRelations = [...actualRelations].filter((key) => !expectedRelations.has(key));
+  const assetChecks = await Promise.all(
+    manifest.assets.map(async (asset) => {
+      const object = await env.IMAGES.head(asset.imageKey);
+      return {
+        key: asset.imageKey,
+        exists: Boolean(object),
+        checksumMatches: object?.customMetadata?.sha256 === asset.sha256,
+      };
+    }),
+  );
+  const missingIds = tableComparisons.flatMap((comparison) => comparison.missingIds);
+  const unexpectedIds = tableComparisons.flatMap((comparison) => comparison.unexpectedIds);
+  const metadataMismatches = tableComparisons.flatMap(
+    (comparison) => comparison.metadataMismatches,
+  );
+  const missingAssets = assetChecks.filter((asset) => !asset.exists).map((asset) => asset.key);
+  const checksumMismatches = assetChecks
+    .filter((asset) => asset.exists && !asset.checksumMatches)
+    .map((asset) => asset.key);
+  const expectedCounts = manifest.expected;
+  const countMismatches = Object.entries(expectedCounts)
+    .filter(([field, expected]) => {
+      const actualValue = field === "assets" ? actual.referencedAssets : actual[field as keyof typeof actual];
+      return actualValue !== expected;
+    })
+    .map(([field]) => field);
+
+  return {
+    source: manifest.source,
+    expected: expectedCounts,
+    actual,
+    countMismatches,
+    missingIds,
+    unexpectedIds,
+    metadataMismatches,
+    missingRelations,
+    unexpectedRelations,
+    missingAssets,
+    checksumMismatches,
+    matches:
+      countMismatches.length === 0 &&
+      missingIds.length === 0 &&
+      unexpectedIds.length === 0 &&
+      metadataMismatches.length === 0 &&
+      missingRelations.length === 0 &&
+      unexpectedRelations.length === 0 &&
+      missingAssets.length === 0 &&
+      checksumMismatches.length === 0,
   };
 }

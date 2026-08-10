@@ -101,7 +101,7 @@ Migrate the two Collection Categories, 36 Collection Items, descriptions, images
 
 ## Further Notes
 
-- The current source of truth contains two Collection Categories and 36 Collection Items. The migration must use a fresh source export taken close to cutover and must not assume that an older local photo folder is complete.
+- The current source of truth contains two Collection Categories and 36 Collection Items. Prefer a fresh source export taken close to cutover. If the legacy database cannot be restored without deleting or pausing another user project, a locally validated 36-photo export may be used only after explicit user confirmation; the reconciliation report and final handoff must disclose that IDs and timestamps could not be preserved.
 - The Owner Allowlist value is configured privately after the Collection Owner signs in once and the stable ChatGPT user ID is known. It must never be committed to GitHub or sent to the browser as authorization data.
 - The existing deployment remains the rollback path until the Collection Owner accepts the Sites version.
 - The dependency audit currently reports pre-existing moderate and high findings; remediation is tracked separately unless a dependency is removed as part of this migration.
