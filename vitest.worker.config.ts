@@ -15,7 +15,6 @@ export default defineConfig({
         r2Buckets: ["IMAGES"],
         bindings: {
           TEST_MIGRATIONS: await readD1Migrations(path.join(root, "drizzle")),
-          OWNER_USER_ID: "owner-1",
         },
       },
     })),

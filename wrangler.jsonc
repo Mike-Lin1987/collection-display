@@ -7,9 +7,6 @@
   "assets": {
     "not_found_handling": "none"
   },
-  "vars": {
-    "OWNER_USER_ID": ""
-  },
   "d1_databases": [
     {
       "binding": "DB",

@@ -1,6 +1,6 @@
 # Collection Museum
 
-A personal collection catalog that publishes a browsable gallery while reserving management actions for its owner.
+A personal collection catalog with a public gallery and, by explicit owner choice, public management actions.
 
 ## Language
 
@@ -13,12 +13,12 @@ A named grouping used to organize collection items for public browsing and manag
 _Avoid_: Folder
 
 **Public Gallery**:
-The anonymous, read-only experience where visitors browse collection categories and items.
+The anonymous experience where visitors browse collection categories and items.
 _Avoid_: Storefront
 
-**Collection Owner**:
-The single ChatGPT-authenticated person authorized to create, edit, delete, upload, and change collection settings.
-_Avoid_: Admin user, operator
+**Public Management**:
+The unauthenticated management experience where anyone with the URL can create, edit, delete, upload, and change collection settings.
+_Avoid_: Owner-only management, authenticated admin
 
 **Possible Match**:
 An existing collection item suggested by image-hash and metadata comparison as potentially representing the same collectible. It is advisory and never blocks creation.
@@ -43,7 +43,3 @@ _Avoid_: Final custom domain
 **Legacy Service Retirement**:
 The post-verification process of exporting a complete backup and then releasing the old Supabase and Vercel resources only after separate destructive-action approval.
 _Avoid_: Automatic deletion
-
-**Owner Allowlist**:
-The private Sites configuration containing the one stable ChatGPT user ID authorized to access management pages and perform write operations.
-_Avoid_: Password, email allowlist, client-side role check

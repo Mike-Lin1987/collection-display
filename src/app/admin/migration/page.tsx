@@ -1,12 +1,9 @@
 import { AdminShell } from "@/components/admin-shell";
 import { MigrationImporter } from "@/components/migration-importer";
-import { requireAdminPage } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
 export default async function MigrationPage() {
-  await requireAdminPage("/admin/migration");
-
   return (
     <AdminShell>
       <div className="mb-6">

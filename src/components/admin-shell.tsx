@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Box, Folder, LogOut, Settings } from "lucide-react";
+import { Box, Folder, Settings } from "lucide-react";
 
 const links = [
   { href: "/admin/items/new", label: "新增收藏品", icon: Box },
@@ -29,14 +29,6 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
                 </Link>
               );
             })}
-            <Link
-              href="/signout-with-chatgpt?return_to=/"
-              className="inline-flex h-9 w-9 items-center justify-center rounded-[8px] text-stone-600 transition hover:bg-stone-100"
-              title="登出 ChatGPT"
-              aria-label="登出 ChatGPT"
-            >
-              <LogOut className="h-4 w-4" />
-            </Link>
           </nav>
         </div>
       </header>

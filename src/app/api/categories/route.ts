@@ -1,5 +1,4 @@
 import { NextResponse } from "next/server";
-import { assertAdminApi } from "@/lib/auth";
 import { createCategory, getCategories } from "@/lib/categories";
 import { isDatabaseConfigured } from "@/lib/db";
 
@@ -13,8 +12,6 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
-  const unauthorized = await assertAdminApi(request);
-  if (unauthorized) return unauthorized;
   if (!isDatabaseConfigured()) {
     return NextResponse.json({ error: "Sites D1 is not configured." }, { status: 503 });
   }

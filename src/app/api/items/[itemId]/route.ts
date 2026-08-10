@@ -1,5 +1,4 @@
 import { NextResponse } from "next/server";
-import { assertAdminApi } from "@/lib/auth";
 import { isDatabaseConfigured } from "@/lib/db";
 import { deleteItem, getItemById, updateItem } from "@/lib/items";
 
@@ -17,8 +16,6 @@ export async function GET(_request: Request, segmentData: { params: Params }) {
 }
 
 export async function PUT(request: Request, segmentData: { params: Params }) {
-  const unauthorized = await assertAdminApi(request);
-  if (unauthorized) return unauthorized;
   if (!isDatabaseConfigured()) {
     return NextResponse.json({ error: "Sites D1 is not configured." }, { status: 503 });
   }
@@ -36,8 +33,6 @@ export async function PUT(request: Request, segmentData: { params: Params }) {
 }
 
 export async function DELETE(request: Request, segmentData: { params: Params }) {
-  const unauthorized = await assertAdminApi(request);
-  if (unauthorized) return unauthorized;
   if (!isDatabaseConfigured()) {
     return NextResponse.json({ error: "Sites D1 is not configured." }, { status: 503 });
   }

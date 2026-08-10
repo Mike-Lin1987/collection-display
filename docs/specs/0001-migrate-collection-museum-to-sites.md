@@ -6,9 +6,9 @@ The Collection Owner needs to keep the personal collection museum available with
 
 ## Solution
 
-Run the collection museum on GPT Sites. Store structured collection data in D1 and image bytes in R2, keep the Public Gallery anonymously readable, and protect every management page and write operation with ChatGPT sign-in plus the Owner Allowlist. Preserve the museum presentation and existing collection workflows, remove the retired AI-recognition workflow, and retain advisory Possible Match checks based on image hash and collection metadata.
+Run the collection museum on GPT Sites. Store structured collection data in D1 and image bytes in R2, keep the Public Gallery anonymously readable, and provide unauthenticated management access at the collection owner's explicit request. Preserve the museum presentation and existing collection workflows, remove the retired AI-recognition workflow, and retain advisory Possible Match checks based on image hash and collection metadata.
 
-Migrate the two Collection Categories, 36 Collection Items, descriptions, images, tags, settings, and duplicate relationships as a verified copy. Keep the legacy deployment available until record counts, image availability, public browsing, owner management, and access control have passed verification. Export a complete backup before any separately approved Legacy Service Retirement.
+Migrate the two populated Collection Categories, one empty TOMICA Category, 36 Collection Items, descriptions, images, tags, settings, and duplicate relationships as a verified copy. Keep the legacy deployment available until record counts, image availability, public browsing, and public management have passed verification. Export a complete backup before any separately approved Legacy Service Retirement.
 
 ## User Stories
 
@@ -23,15 +23,15 @@ Migrate the two Collection Categories, 36 Collection Items, descriptions, images
 9. As a public visitor, I want to open a Collection Item detail page, so that I can see all images, complete metadata, notes, and tags.
 10. As a public visitor, I want duplicate records to link to the original Collection Item, so that the relationship is understandable.
 11. As a public visitor, I want unavailable images to fail gracefully, so that one missing object does not break the gallery.
-12. As the Collection Owner, I want management routes to initiate ChatGPT sign-in, so that I no longer need a shared password.
-13. As the Collection Owner, I want only my stable ChatGPT user ID to pass authorization, so that another signed-in visitor cannot manage my collection.
-14. As the Collection Owner, I want every write request checked on the server, so that hiding buttons is not the only protection.
+12. As a visitor with the URL, I want management routes to open without sign-in, so that I can directly manage the collection.
+13. As the Collection Owner, I accept that any visitor can manage the collection, so that no account setup is required.
+14. As a visitor, I want write requests validated on the server, so that malformed data is rejected even without authentication.
 15. As the Collection Owner, I want to add a Collection Item with the existing metadata fields, so that the migrated site remains a complete catalog.
 16. As the Collection Owner, I want to upload a main image and supporting images from a phone or desktop, so that new photos are stored in R2.
 17. As the Collection Owner, I want image hashes generated before saving, so that Possible Match checks can compare new photos with the collection.
 18. As the Collection Owner, I want to edit Collection Item fields, replace the main image, and add or remove supporting images, so that records stay current.
 19. As the Collection Owner, I want deleted or replaced image objects removed when they are no longer referenced, so that R2 does not accumulate avoidable orphaned files.
-20. As the Collection Owner, I want to delete a Collection Item only through an authenticated management action, so that public visitors cannot modify data.
+20. As a visitor with the URL, I want to delete a Collection Item from the management page without signing in.
 21. As the Collection Owner, I want to create, edit, order, and delete Collection Categories, so that the museum organization remains manageable.
 22. As the Collection Owner, I want category deletion to report when associated items prevent or affect the operation, so that I do not lose records unexpectedly.
 23. As the Collection Owner, I want to manage common tags, brands, and collection statuses, so that item entry stays consistent.
@@ -53,9 +53,9 @@ Migrate the two Collection Categories, 36 Collection Items, descriptions, images
 ## Implementation Decisions
 
 - Preserve the existing public information architecture and museum-style interface: home, all collections, category gallery, and item detail routes remain stable.
-- Preserve the existing management capabilities for items, categories, and settings while replacing shared-password authentication with dispatch-owned ChatGPT sign-in.
-- Authorize management access by comparing the trusted, server-provided ChatGPT user ID with a single private Owner Allowlist value. Treat sign-in and ownership as separate checks.
-- Protect management page rendering, API routes, server actions, uploads, image deletion, and migration operations on the server. Anonymous requests receive an authentication response; authenticated non-owner requests receive a forbidden response.
+- Preserve the existing management capabilities for items, categories, and settings without requiring sign-in.
+- Keep management page rendering, API routes, uploads, image deletion, and migration operations publicly reachable as explicitly requested.
+- Validate all public write payloads and retain image type, size, reference, and checksum safeguards.
 - Replace Postgres and Prisma runtime access with D1-compatible storage. Use a typed D1 data layer with prepared statements, explicit transactions or batches where supported, and checked SQL migrations.
 - Preserve the relational model for Collection Categories, Collection Items, item images, tags, item-tag joins, settings, and duplicate relationships.
 - Exclude AI-recognition run records and duplicate-check activity logs from the destination schema. Possible Match checks are computed when requested and do not require a history table.
@@ -79,21 +79,21 @@ Migrate the two Collection Categories, 36 Collection Items, descriptions, images
 ## Testing Decisions
 
 - Prefer tests that exercise observable behavior rather than internal implementation details. The primary seam is the browser-visible application plus its HTTP boundaries running against an isolated D1/R2 test environment.
-- Browser tests cover anonymous public browsing, responsive category and detail pages, search and filters, ChatGPT sign-in entry, owner-only management, non-owner rejection, item CRUD, image upload and replacement, category/settings management, and the advisory Possible Match workflow.
-- API and authorization tests cover unauthenticated responses, authenticated non-owner responses, owner success, invalid payloads, missing records, duplicate links, and image-object access controls.
+- Browser tests cover anonymous public browsing, responsive category and detail pages, search and filters, public management, item CRUD, image upload and replacement, category/settings management, and the advisory Possible Match workflow.
+- API tests cover anonymous write success, invalid payloads, missing records, duplicate links, and image-object access controls.
 - Migration verification compares source and destination category/item/image/tag/setting counts, stable identifiers, descriptive fields, duplicate relationships, and image readability. The expected minimum is exactly two categories and 36 Collection Items.
 - Existing unit-test seams for text normalization, search/filter behavior, image-hash distance, and duplicate scoring remain in use and are adapted only where their public types change.
 - D1 query tests run against an isolated SQLite-compatible database and cover relational writes, cascading or guarded deletes, ordering, filtering, and serialization of dates, prices, booleans, and JSON.
 - R2 tests use a controlled object-storage substitute and verify accepted image types, size limits, stable retrieval, replacement cleanup, and deletion only after reference checks.
 - Final verification includes type checking, linting, unit and integration tests, a production Sites build, generated migration inspection, browser checks on phone and desktop viewports, and a post-publish smoke test.
-- The legacy site remains untouched if any reconciliation, authorization, image, build, or browser acceptance check fails.
+- The legacy site remains untouched if any reconciliation, public-management, image, build, or browser acceptance check fails.
 
 ## Out of Scope
 
 - External OpenAI Vision, product research, web search, model-generated metadata, and any `OPENAI_API_KEY` dependency.
 - Migrating historical AI-recognition runs or duplicate-check activity logs.
 - Automatic duplicate decisions or blocking new Collection Item creation based on similarity.
-- Multi-owner roles, public account registration, social login providers other than ChatGPT, and a general user-management system.
+- Authentication, roles, public account registration, and a general user-management system.
 - E-commerce, checkout, inventory sales, lending workflows, public comments, and visitor uploads.
 - A custom domain during the first migration release.
 - Immediate deletion of Supabase, Vercel, or Vercel Blob resources.
@@ -102,6 +102,6 @@ Migrate the two Collection Categories, 36 Collection Items, descriptions, images
 ## Further Notes
 
 - The current source of truth contains 36 Collection Items in two populated Collection Categories; the destination also includes an empty TOMICA Category requested during rollout. Prefer a fresh source export taken close to cutover. If the legacy database cannot be restored without deleting or pausing another user project, a locally validated 36-photo export may be used only after explicit user confirmation; the reconciliation report and final handoff must disclose that IDs and timestamps could not be preserved.
-- The Owner Allowlist value is configured privately after the Collection Owner signs in once and the stable ChatGPT user ID is known. It must never be committed to GitHub or sent to the browser as authorization data.
+- Public full management is intentionally enabled by explicit owner confirmation. Anyone with the URL can modify data or consume image storage, and this risk must remain documented.
 - The existing deployment remains the rollback path until the Collection Owner accepts the Sites version.
 - The dependency audit currently reports pre-existing moderate and high findings; remediation is tracked separately unless a dependency is removed as part of this migration.

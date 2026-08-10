@@ -1,14 +1,12 @@
 import { AdminShell } from "@/components/admin-shell";
 import { DatabaseSetupNotice } from "@/components/database-setup-notice";
 import { SettingsForm } from "@/components/settings-form";
-import { requireAdminPage } from "@/lib/auth";
 import { isDatabaseConfigured } from "@/lib/db";
 import { getSettings } from "@/lib/settings";
 
 export const dynamic = "force-dynamic";
 
 export default async function AdminSettingsPage() {
-  await requireAdminPage();
   if (!isDatabaseConfigured()) {
     return (
       <AdminShell>
