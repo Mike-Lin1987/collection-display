@@ -63,8 +63,14 @@ export function CategoryManager({ categories }: { categories: CategoryRecord[] }
   }
 
   async function remove(category: CategoryRecord) {
-    if (!window.confirm(`刪除「${category.name}」？此分類底下收藏也會一起刪除。`)) return;
-    await fetch(`/api/categories/${category.id}`, { method: "DELETE" });
+    if (!window.confirm(`確定要刪除空的分類「${category.name}」嗎？`)) return;
+    setMessage(null);
+    const response = await fetch(`/api/categories/${category.id}`, { method: "DELETE" });
+    if (!response.ok) {
+      const result = (await response.json()) as { error?: string };
+      setMessage(result.error || "刪除分類失敗");
+      return;
+    }
     router.refresh();
   }
 

@@ -1,96 +1,92 @@
 # 我的收藏博物館
 
-個人收藏品展示與管理網站，使用 Next.js App Router、TypeScript、Tailwind CSS、Prisma、Postgres 與 Vercel Blob。第一版不使用 Firebase，也不串接外部 AI API。
+個人收藏品展示與管理網站，使用 React、TypeScript、Tailwind CSS、Next.js App Router 相容路由與 Vinext，部署於 GPT Sites。結構化資料存放在 Sites D1，圖片存放在 Sites R2。
+
+本專案不使用 Firebase，也不再依賴 Supabase、Prisma、Vercel Blob、Vercel 部署或外部 OpenAI API。
 
 ## 功能
 
-- 首頁分類入口：顯示分類封面、收藏數量與最新收藏品。
-- 分類展示頁：卡片式 grid，支援關鍵字、標籤、年份與狀態篩選。
-- 收藏品詳細頁：主照片、附圖、完整欄位、標籤與重複收藏來源。
-- 管理頁：新增/編輯收藏品、上傳圖片、分類管理、常用設定、重複檢查。
-- 重複判斷：文字相似度與 64-bit image hash，只提示可能相同，不阻止新增。
-- 匯入腳本：可匯入目前 `照片/寶可夢` 與 `照片/超級瑪利歐` 內的圖片，目前以實際存在的 36 張為準。
+- 公開收藏館：訪客不需登入即可瀏覽首頁、分類、收藏卡片與詳細頁。
+- 搜尋與篩選：可依關鍵字、標籤、年份與收藏狀態篩選。
+- 收藏管理：收藏擁有者可新增、編輯、刪除收藏品與上傳多張圖片。
+- 分類與設定：可管理分類、常用標籤、品牌與收藏狀態。
+- Possible Match：依名稱、分類、品牌、系列、型號、年份及 64-bit 圖片 hash 提示可能相同的既有收藏，不會阻止新增。
+- 安全搬移：可重試匯入備份，圖片寫入 R2 前會驗證 SHA-256 校驗碼。
+
+## 技術架構
+
+- App：Vinext + React 19 + TypeScript
+- UI：Tailwind CSS
+- Database：GPT Sites D1
+- Image Storage：GPT Sites R2
+- Schema：Drizzle ORM schema 與 SQL migrations
+- Auth：Sites 提供的 Sign in with ChatGPT
+- Validation：Zod
+- Tests：Vitest + Cloudflare Workers test pool
 
 ## 本機啟動
 
+需要 Node.js 22 以上版本。
+
 ```bash
 npm install
-cp .env.example .env.local
-npm run db:generate
+npm run db:migrate:local
 npm run dev
 ```
 
-開啟 `http://localhost:3000`。
+開啟 `http://localhost:3000`。本機的 D1 與 R2 狀態存放在 `.wrangler/`，不會提交到 Git。
 
-## 設定 Postgres
+## Sites bindings
 
-建議使用 Vercel Marketplace 建立 Neon Postgres，或自行建立 Neon/Supabase Postgres。
+正式環境由 `.openai/hosting.json` 宣告兩個 binding：
 
-1. 建立 Postgres database。
-2. 將連線字串填入 `.env.local` 的 `DATABASE_URL`。
-3. 產生 Prisma Client 並建立資料表：
+- `DB`：D1 收藏資料庫
+- `IMAGES`：R2 收藏圖片儲存區
+
+資料結構定義在 `db/schema.ts`，SQL migration 位於 `drizzle/`。修改 schema 後執行：
 
 ```bash
 npm run db:generate
-npm run db:migrate
 ```
 
-部署環境使用：
+## 管理者登入
+
+公開展示頁不要求登入。進入 `/admin/items/new`、`/admin/categories`、`/admin/settings` 或所有寫入 API 時，Sites 會要求使用 ChatGPT 登入。
+
+第一次部署時：
+
+1. 開啟 `/admin/owner-setup` 並使用預定的收藏擁有者 ChatGPT 帳號登入。
+2. 取得該站提供的穩定使用者 ID。
+3. 在 Sites 的私密環境變數設定 `OWNER_USER_ID`。
+4. 重新部署同一版本，使設定生效。
+
+伺服器會逐次比對可信任的 `oai-authenticated-user-id`。未登入請求回傳 `401`，其他已登入帳號回傳 `403`。請勿把真實使用者 ID 寫入 GitHub。
+
+## 搬移 36 筆既有收藏
+
+Supabase 專案因免費方案同時啟用專案數上限而無法恢復，舊站 API 也無法讀取。因此備份依照收藏擁有者先前指定的本機來源重建：
+
+- `照片/寶可夢`：27 張
+- `照片/超級瑪利歐`：9 張
+- `照片研究資料` 匯出的兩份 CSV：36 筆簡介
+
+建立本機備份：
 
 ```bash
-npm run db:deploy
+npm run migration:local -- "完整路徑/照片"
 ```
 
-## 設定 Vercel Blob
+輸出位於被 Git 忽略的 `outputs/sites-migration/`，包含 `manifest.json` 與 36 張圖片。登入正式站的 `/admin/migration` 後選擇清單與圖片，即可分批匯入。匯入會保留分類、名稱、品牌、系列、型號、研究簡介、標籤、圖片 hash 與圖片；同一份備份可安全重跑。
 
-1. 在 Vercel 專案中新增 Blob store。
-2. 將 `BLOB_READ_WRITE_TOKEN` 加入 `.env.local` 與 Vercel Environment Variables。
-3. 圖片會透過 `/api/upload` 或 `scripts/import-photos.ts` 上傳到 Vercel Blob。
-
-## 管理登入
-
-在 `.env.local` 設定：
+如舊 Supabase 專案日後恢復，可使用唯讀來源匯出：
 
 ```bash
-ADMIN_PASSWORD="your-password"
-ADMIN_SESSION_SECRET="a-long-random-secret"
+npm run export:legacy
 ```
 
-管理頁位於：
+舊站無法提供的 UUID 與原始資料庫建立時間，會以可重複產生的 ID 與照片時間替代。
 
-- `/admin/items/new`
-- `/admin/categories`
-- `/admin/settings`
-
-## 匯入目前照片
-
-工作區內的照片來源：
-
-```txt
-照片/
-  寶可夢/
-  超級瑪利歐/
-```
-
-目前匯入來源以 `照片` 資料夾中實際存在的 36 張圖片為準。
-
-確認 `.env.local` 已有 `DATABASE_URL` 與 `BLOB_READ_WRITE_TOKEN` 後執行：
-
-```bash
-npm run import:photos
-```
-
-匯入規則：
-
-- 資料夾名稱會建立為分類。
-- 檔名會轉為收藏品名稱。
-- `寶可夢` 預設品牌為 `Pokemon Center`。
-- `超級瑪利歐` 預設品牌為 `Nintendo`。
-- 圖片會上傳到 Vercel Blob，並寫入 `imageHash`。
-
-## 重複收藏規則
-
-最高分數 capped at 100：
+## Possible Match 規則
 
 - 名稱相似：35
 - 分類相同：15
@@ -100,73 +96,21 @@ npm run import:photos
 - 圖片 hash 相似：25
 - 年份相同：5
 
-分數說明：
+分數最高為 100。90 分以上為高度可能已收藏，70–89 分建議確認，50–69 分為低度相似，50 分以下通常視為新收藏。判斷只提供建議，收藏擁有者仍可新增並連結重複收藏。
 
-- 90 分以上：高度可能已收藏
-- 70 到 89 分：可能相似，建議確認
-- 50 到 69 分：低度相似
-- 50 分以下：通常視為新收藏
-
-## 部署到 Vercel
-
-1. 將專案推到 GitHub。
-2. 在 Vercel Import Project。
-3. 設定 Environment Variables：
-
-```txt
-DATABASE_URL
-BLOB_READ_WRITE_TOKEN
-ADMIN_PASSWORD
-ADMIN_SESSION_SECRET
-```
-
-4. 在 Vercel 部署前確認資料庫 migration 已執行：
+## 驗證
 
 ```bash
-npm run db:deploy
-```
-
-5. 部署：
-
-```bash
-vercel --prod
-```
-
-## 檢查
-
-```bash
-npm run lint
 npm run typecheck
-npm run test
+npm run lint
+npm test
 npm run build
 ```
 
-## AI 已收藏檢查
+完整驗證包含 D1 CRUD、R2 上傳與孤立圖片清理、管理者授權、Possible Match、可重試搬移、圖片校驗、Vinext production build，以及桌面與手機瀏覽器檢查。
 
-第一版只做「這張照片是否已經存在於我的收藏資料庫」檢查，不做商品網路研究、不呼叫
-OpenAI web_search，也不讓 AI 自動新增或修改收藏品。
+## 部署
 
-需要的環境變數：
+部署由 GPT Sites 管理。`.openai/hosting.json` 只保存 Sites 專案 ID 與 binding 名稱；`OWNER_USER_ID` 由 Sites 私密環境變數管理。每次部署前必須完成驗證、提交並推送完全相同的原始碼，再建立 Sites 版本。
 
-```bash
-OPENAI_API_KEY=""
-AI_MODEL="gpt-4.1-mini"
-```
-
-本機與 Vercel 都可以先讓 `OPENAI_API_KEY` 留空；管理頁會顯示設定提示，API 會回傳
-`OPENAI_NOT_CONFIGURED`，不會讓網站崩潰。要正式使用時，請在 `.env.local` 與 Vercel
-Environment Variables 加入 OpenAI API key。
-
-管理流程：
-
-1. 到 `/admin/ai-identify` 上傳照片，或貼上已在 Vercel Blob 的圖片 URL。
-2. 選擇要限定的分類，或使用全部分類。
-3. 系統建立 `aiRecognitionRuns`，呼叫 OpenAI vision 讀取照片特徵。
-4. 系統立刻用 AI 候選特徵與資料庫 items 比對，儲存相似分數與原因。
-5. 到 `/admin/ai-review/[recognitionRunId]` 查看是否可能已經收藏，以及最接近的既有收藏品連結。
-
-限制：
-
-- AI 結果只作為是否已收藏的提示，不會自動覆蓋或新增既有收藏。
-- 圖片仍然先走既有 `/api/upload` 上傳到 Vercel Blob。
-- 商品官方資料、網路搜尋、來源引用與 product research tables 延後到下一版。
+初次搬移完成並核對 2 個分類、36 筆收藏、36 張可讀圖片前，保留既有 Vercel 與 Supabase 資源。停用或刪除舊服務需要另一次明確確認。

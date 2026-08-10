@@ -3,7 +3,7 @@ import { assertAdminApi } from "@/lib/auth";
 import { uploadItemImage } from "@/lib/blob";
 
 export async function POST(request: Request) {
-  const unauthorized = await assertAdminApi();
+  const unauthorized = await assertAdminApi(request);
   if (unauthorized) return unauthorized;
 
   try {

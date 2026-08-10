@@ -1,6 +1,5 @@
-import { getDb } from "./db";
 import { calculateHashDistance } from "./imageHash";
-import { toItemView, type ItemWithRelations } from "./items";
+import { getItemsByCategory, searchItems, type ItemView } from "./items";
 import { calculateFieldMatchScore, calculateTextSimilarity } from "./textSimilarity";
 import { duplicateCheckSchema, type DuplicateCheckInput } from "./validation";
 
@@ -8,21 +7,26 @@ type CandidateInput = DuplicateCheckInput & {
   name?: string | null;
 };
 
+type MatchableItem = Pick<
+  ItemView,
+  "name" | "categoryId" | "brand" | "series" | "modelNo" | "imageHash" | "year"
+>;
+
 export type DuplicateCandidate = {
-  item: ReturnType<typeof toItemView>;
+  item: ItemView;
   score: number;
   level: "高度可能已收藏" | "可能相似，建議確認" | "低度相似" | "通常視為新收藏";
   reasons: string[];
 };
 
-function candidateLevel(score: number): DuplicateCandidate["level"] {
+export function candidateLevel(score: number): DuplicateCandidate["level"] {
   if (score >= 90) return "高度可能已收藏";
   if (score >= 70) return "可能相似，建議確認";
   if (score >= 50) return "低度相似";
   return "通常視為新收藏";
 }
 
-export function calculateDuplicateScore(input: CandidateInput, existing: ItemWithRelations) {
+export function calculateDuplicateScore(input: CandidateInput, existing: MatchableItem) {
   let score = 0;
 
   score += Math.round(calculateTextSimilarity(input.inputName || input.name, existing.name) * 35);
@@ -42,7 +46,7 @@ export function calculateDuplicateScore(input: CandidateInput, existing: ItemWit
   return Math.min(100, score);
 }
 
-export function explainDuplicateReasons(input: CandidateInput, existing: ItemWithRelations) {
+export function explainDuplicateReasons(input: CandidateInput, existing: MatchableItem) {
   const reasons: string[] = [];
   const nameSimilarity = calculateTextSimilarity(input.inputName || input.name, existing.name);
   if (nameSimilarity >= 0.72) reasons.push("名稱相似");
@@ -62,50 +66,21 @@ export function explainDuplicateReasons(input: CandidateInput, existing: ItemWit
 
 export async function checkDuplicateItem(input: unknown) {
   const data = duplicateCheckSchema.parse(input);
-  const db = getDb();
+  const items = data.categoryId
+    ? await getItemsByCategory(data.categoryId)
+    : await searchItems();
 
-  const items = await db.item.findMany({
-    where: data.categoryId ? { categoryId: data.categoryId } : undefined,
-    include: {
-      category: true,
-      images: { orderBy: { sortOrder: "asc" } },
-      duplicateOfItem: { select: { id: true, name: true, mainImageUrl: true } },
-      itemTags: { include: { tag: true } },
-    },
-    orderBy: { createdAt: "desc" },
-    take: 100,
-  });
-
-  const candidates = items
+  return items
     .map((item) => {
       const score = calculateDuplicateScore(data, item);
       return {
-        item: toItemView(item),
+        item,
         score,
         level: candidateLevel(score),
         reasons: explainDuplicateReasons(data, item),
-      };
+      } satisfies DuplicateCandidate;
     })
     .filter((candidate) => candidate.score >= 30)
     .sort((a, b) => b.score - a.score)
     .slice(0, 8);
-
-  return candidates;
-}
-
-export async function saveDuplicateCheck(input: unknown, candidates: DuplicateCandidate[]) {
-  const data = duplicateCheckSchema.parse(input);
-  return getDb().duplicateCheck.create({
-    data: {
-      uploadedImageUrl: data.uploadedImageUrl || null,
-      inputName: data.inputName || null,
-      categoryId: data.categoryId || null,
-      candidates: candidates.map((candidate) => ({
-        itemId: candidate.item.id,
-        name: candidate.item.name,
-        score: candidate.score,
-        reasons: candidate.reasons,
-      })),
-    },
-  });
 }

@@ -1,7 +1,6 @@
 import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Edit } from "lucide-react";
 import { DatabaseSetupNotice } from "@/components/database-setup-notice";
 import { isDatabaseConfigured } from "@/lib/db";
 import { getItemById } from "@/lib/items";
@@ -32,18 +31,11 @@ export default async function ItemDetailPage({ params }: { params: Params }) {
   return (
     <main className="min-h-screen bg-[#faf8f3]">
       <div className="mx-auto max-w-7xl px-4 py-10 sm:px-6 lg:px-8">
-        <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
+        <div className="mb-6">
           <div className="text-sm text-stone-500">
             <Link href="/">首頁</Link> /{" "}
             <Link href={`/collections/${item.categorySlug}`}>{item.categoryName}</Link>
           </div>
-          <Link
-            href={`/admin/items/${item.id}/edit`}
-            className="inline-flex items-center gap-2 rounded-[8px] border border-stone-300 bg-white px-4 py-2 text-sm text-stone-700"
-          >
-            <Edit className="h-4 w-4" />
-            編輯
-          </Link>
         </div>
 
         <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_420px]">

@@ -1,210 +1,439 @@
-import { Prisma } from "@/generated/prisma/client";
-import { buildSearchText } from "./search";
 import { getDb } from "./db";
-import { itemSchema, type ItemInput } from "./validation";
+import { deleteItemImage } from "./blob";
+import { imageKeyFromUrl, imageUrlFromKey } from "./imageUrl";
+import { buildSearchText } from "./search";
 import { normalizeText } from "./textSimilarity";
+import { itemSchema, type ItemInput } from "./validation";
 
-const itemInclude = {
-  category: true,
-  images: { orderBy: { sortOrder: "asc" as const } },
-  duplicateOfItem: {
-    select: { id: true, name: true, mainImageUrl: true },
-  },
-  itemTags: {
-    include: { tag: true },
-  },
+type DuplicateLink = {
+  id: string;
+  name: string;
+  mainImageUrl: string | null;
 };
 
-export type ItemWithRelations = Prisma.ItemGetPayload<{ include: typeof itemInclude }>;
-export type ItemView = ReturnType<typeof toItemView>;
+export type ItemView = {
+  id: string;
+  categoryId: string;
+  categorySlug: string;
+  categoryName: string;
+  name: string;
+  brand: string | null;
+  series: string | null;
+  modelNo: string | null;
+  year: number | null;
+  description: string | null;
+  mainImageUrl: string | null;
+  imageHash: string | null;
+  purchaseDate: string | null;
+  purchaseLocation: string | null;
+  price: string | null;
+  currency: string;
+  status: string;
+  quantity: number;
+  isDuplicate: boolean;
+  duplicateOfItemId: string | null;
+  duplicateOfItem: DuplicateLink | null;
+  searchText: string;
+  createdAt: string;
+  updatedAt: string;
+  images: Array<{
+    id: string;
+    imageUrl: string;
+    imageHash: string | null;
+    sortOrder: number;
+  }>;
+  tags: string[];
+};
 
-export function toItemView(item: ItemWithRelations) {
+type ItemRecord = {
+  id: string;
+  categoryId: string;
+  categorySlug: string;
+  categoryName: string;
+  name: string;
+  brand: string | null;
+  series: string | null;
+  modelNo: string | null;
+  year: number | null;
+  description: string | null;
+  mainImageKey: string | null;
+  imageHash: string | null;
+  purchaseDate: string | null;
+  purchaseLocation: string | null;
+  price: string | null;
+  currency: string;
+  status: string;
+  quantity: number;
+  isDuplicate: number;
+  duplicateOfItemId: string | null;
+  duplicateName: string | null;
+  duplicateMainImageKey: string | null;
+  searchText: string;
+  createdAt: string;
+  updatedAt: string;
+};
+
+type ImageRecord = {
+  id: string;
+  imageKey: string;
+  imageHash: string | null;
+  sortOrder: number;
+};
+
+function normalizeTimestamp(value: string) {
+  if (value.includes("T")) return value;
+  return `${value.replace(" ", "T")}Z`;
+}
+
+async function hydrateItem(item: ItemRecord): Promise<ItemView> {
+  const db = getDb();
+  const [imagesResult, tagsResult] = await Promise.all([
+    db
+      .prepare(
+        `SELECT id, image_key AS imageKey, image_hash AS imageHash, sort_order AS sortOrder
+         FROM item_images
+         WHERE item_id = ?
+         ORDER BY sort_order ASC, created_at ASC`,
+      )
+      .bind(item.id)
+      .all<ImageRecord>(),
+    db
+      .prepare(
+        `SELECT tags.name AS name
+         FROM tags
+         INNER JOIN item_tags ON item_tags.tag_id = tags.id
+         WHERE item_tags.item_id = ?
+         ORDER BY tags.name ASC`,
+      )
+      .bind(item.id)
+      .all<{ name: string }>(),
+  ]);
+
   return {
     id: item.id,
     categoryId: item.categoryId,
-    categorySlug: item.category.slug,
-    categoryName: item.category.name,
+    categorySlug: item.categorySlug,
+    categoryName: item.categoryName,
     name: item.name,
     brand: item.brand,
     series: item.series,
     modelNo: item.modelNo,
     year: item.year,
     description: item.description,
-    mainImageUrl: item.mainImageUrl,
+    mainImageUrl: imageUrlFromKey(item.mainImageKey),
     imageHash: item.imageHash,
-    purchaseDate: item.purchaseDate?.toISOString() ?? null,
+    purchaseDate: item.purchaseDate,
     purchaseLocation: item.purchaseLocation,
-    price: item.price?.toString() ?? null,
+    price: item.price,
     currency: item.currency,
     status: item.status,
     quantity: item.quantity,
-    isDuplicate: item.isDuplicate,
+    isDuplicate: Boolean(item.isDuplicate),
     duplicateOfItemId: item.duplicateOfItemId,
-    duplicateOfItem: item.duplicateOfItem,
-    aiIdentified: item.aiIdentified,
-    aiIdentificationConfidence: item.aiIdentificationConfidence,
-    aiLastCheckedAt: item.aiLastCheckedAt?.toISOString() ?? null,
+    duplicateOfItem:
+      item.duplicateOfItemId && item.duplicateName
+        ? {
+            id: item.duplicateOfItemId,
+            name: item.duplicateName,
+            mainImageUrl: imageUrlFromKey(item.duplicateMainImageKey),
+          }
+        : null,
     searchText: item.searchText,
-    createdAt: item.createdAt.toISOString(),
-    updatedAt: item.updatedAt.toISOString(),
-    images: item.images.map((image) => ({
+    createdAt: normalizeTimestamp(item.createdAt),
+    updatedAt: normalizeTimestamp(item.updatedAt),
+    images: imagesResult.results.map((image) => ({
       id: image.id,
-      imageUrl: image.imageUrl,
+      imageUrl: imageUrlFromKey(image.imageKey) ?? "",
       imageHash: image.imageHash,
       sortOrder: image.sortOrder,
     })),
-    tags: item.itemTags.map((itemTag) => itemTag.tag.name),
+    tags: tagsResult.results.map((tag) => tag.name),
   };
 }
 
-function normalizeTags(tags: string[]) {
-  return Array.from(
-    new Set(tags.map((tag) => tag.trim()).filter(Boolean).map((tag) => tag.slice(0, 60))),
+const itemSelect = `
+  SELECT
+    items.id AS id,
+    items.category_id AS categoryId,
+    categories.slug AS categorySlug,
+    categories.name AS categoryName,
+    items.name AS name,
+    items.brand AS brand,
+    items.series AS series,
+    items.model_no AS modelNo,
+    items.year AS year,
+    items.description AS description,
+    items.main_image_key AS mainImageKey,
+    items.image_hash AS imageHash,
+    items.purchase_date AS purchaseDate,
+    items.purchase_location AS purchaseLocation,
+    items.price AS price,
+    items.currency AS currency,
+    items.status AS status,
+    items.quantity AS quantity,
+    items.is_duplicate AS isDuplicate,
+    items.duplicate_of_item_id AS duplicateOfItemId,
+    duplicate.name AS duplicateName,
+    duplicate.main_image_key AS duplicateMainImageKey,
+    items.search_text AS searchText,
+    items.created_at AS createdAt,
+    items.updated_at AS updatedAt
+  FROM items
+  INNER JOIN categories ON categories.id = items.category_id
+  LEFT JOIN items AS duplicate ON duplicate.id = items.duplicate_of_item_id`;
+
+async function readItems(suffix: string, bindings: unknown[] = []) {
+  const statement = getDb().prepare(`${itemSelect} ${suffix}`).bind(...bindings);
+  const result = await statement.all<ItemRecord>();
+  return Promise.all(result.results.map(hydrateItem));
+}
+
+export async function getItemById(id: string) {
+  const item = await getDb()
+    .prepare(
+      `${itemSelect} WHERE items.id = ? LIMIT 1`,
+    )
+    .bind(id)
+    .first<ItemRecord>();
+
+  return item ? hydrateItem(item) : null;
+}
+
+export async function getItemsByCategory(categoryId: string) {
+  return readItems(
+    "WHERE items.category_id = ? ORDER BY items.created_at DESC, items.id DESC LIMIT 200",
+    [categoryId],
   );
 }
 
-function createSearchText(data: ItemInput, tags: string[]) {
-  return buildSearchText({
-    name: data.name,
-    brand: data.brand,
-    series: data.series,
-    modelNo: data.modelNo,
-    year: data.year,
-    categoryId: data.categoryId,
-    status: data.status,
-    description: data.description,
-    purchaseLocation: data.purchaseLocation,
-    tags,
-  });
+function escapeLike(value: string) {
+  return value.replace(/[\\%_]/g, "\\$&");
 }
 
-function toItemData(data: ItemInput, tags: string[]) {
+export async function searchItems(query?: string) {
+  const terms = normalizeText(query).split(" ").filter(Boolean);
+  if (!terms.length) {
+    return readItems("ORDER BY items.created_at DESC, items.id DESC LIMIT 200");
+  }
+
+  const predicates = terms.map(() => "items.search_text LIKE ? ESCAPE '\\'").join(" AND ");
+  const bindings = terms.map((term) => `%${escapeLike(term)}%`);
+  return readItems(
+    `WHERE ${predicates} ORDER BY items.created_at DESC, items.id DESC LIMIT 200`,
+    bindings,
+  );
+}
+
+export async function getAllTags() {
+  const result = await getDb().prepare("SELECT id, name, created_at AS createdAt FROM tags ORDER BY name").all<{
+    id: string;
+    name: string;
+    createdAt: string;
+  }>();
+  return result.results;
+}
+
+function normalizedTags(tags: string[]) {
+  return Array.from(new Set(tags.map((tag) => tag.trim()).filter(Boolean))).map((tag) =>
+    tag.slice(0, 60),
+  );
+}
+
+function itemBindings(data: ItemInput, tags: string[]) {
   return {
     categoryId: data.categoryId,
     name: data.name,
     brand: data.brand || null,
     series: data.series || null,
     modelNo: data.modelNo || null,
-    year: data.year || null,
+    year: data.year ?? null,
     description: data.description || null,
-    mainImageUrl: data.mainImageUrl || null,
+    mainImageKey: imageKeyFromUrl(data.mainImageUrl),
     imageHash: data.imageHash || null,
-    purchaseDate: data.purchaseDate ? new Date(data.purchaseDate) : null,
+    purchaseDate: data.purchaseDate || null,
     purchaseLocation: data.purchaseLocation || null,
-    price: data.price === null || data.price === undefined ? null : new Prisma.Decimal(data.price),
+    price: data.price === null || data.price === undefined ? null : String(data.price),
     currency: data.currency || "TWD",
-    status: data.status || "全新",
+    status: data.status || "收藏中",
     quantity: data.quantity || 1,
-    isDuplicate: Boolean(data.isDuplicate),
+    isDuplicate: data.isDuplicate ? 1 : 0,
     duplicateOfItemId: data.duplicateOfItemId || null,
-    aiIdentified: Boolean(data.aiIdentified),
-    aiIdentificationConfidence: data.aiIdentificationConfidence ?? null,
-    aiLastCheckedAt: data.aiLastCheckedAt ? new Date(data.aiLastCheckedAt) : null,
-    searchText: createSearchText(data, tags),
+    searchText: buildSearchText({
+      name: data.name,
+      brand: data.brand,
+      series: data.series,
+      modelNo: data.modelNo,
+      year: data.year,
+      categoryId: data.categoryId,
+      status: data.status,
+      description: data.description,
+      purchaseLocation: data.purchaseLocation,
+      tags,
+    }),
   };
+}
+
+function relationStatements(itemId: string, data: ItemInput, tags: string[]) {
+  const db = getDb();
+  const statements: D1PreparedStatement[] = [];
+
+  for (const tagName of tags) {
+    statements.push(
+      db
+        .prepare("INSERT INTO tags (id, name) VALUES (?, ?) ON CONFLICT(name) DO NOTHING")
+        .bind(crypto.randomUUID(), tagName),
+      db
+        .prepare(
+          "INSERT INTO item_tags (item_id, tag_id) SELECT ?, id FROM tags WHERE name = ?",
+        )
+        .bind(itemId, tagName),
+    );
+  }
+
+  data.images.forEach((image, index) => {
+    statements.push(
+      db
+        .prepare(
+          "INSERT INTO item_images (id, item_id, image_key, image_hash, sort_order) VALUES (?, ?, ?, ?, ?)",
+        )
+        .bind(
+          crypto.randomUUID(),
+          itemId,
+          imageKeyFromUrl(image.imageUrl),
+          image.imageHash || null,
+          image.sortOrder ?? index,
+        ),
+    );
+  });
+
+  return statements;
 }
 
 export async function createItem(input: unknown) {
   const data = itemSchema.parse(input);
-  const tags = normalizeTags(data.tags);
+  const tags = normalizedTags(data.tags);
+  const values = itemBindings(data, tags);
+  const id = crypto.randomUUID();
+  if (values.duplicateOfItemId === id) {
+    throw new Error("收藏不能標記為自己的重複項目。");
+  }
 
-  const item = await getDb().item.create({
-    data: {
-      ...toItemData(data, tags),
-      images: {
-        create: data.images.map((image, index) => ({
-          imageUrl: image.imageUrl,
-          imageHash: image.imageHash || null,
-          sortOrder: image.sortOrder ?? index,
-        })),
-      },
-      itemTags: {
-        create: tags.map((tagName) => ({
-          tag: {
-            connectOrCreate: {
-              where: { name: tagName },
-              create: { name: tagName },
-            },
-          },
-        })),
-      },
-    },
-    include: itemInclude,
-  });
+  const db = getDb();
+  await db.batch([
+    db
+      .prepare(
+        `INSERT INTO items (
+          id, category_id, name, brand, series, model_no, year, description,
+          main_image_key, image_hash, purchase_date, purchase_location, price,
+          currency, status, quantity, is_duplicate, duplicate_of_item_id, search_text
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .bind(
+        id,
+        values.categoryId,
+        values.name,
+        values.brand,
+        values.series,
+        values.modelNo,
+        values.year,
+        values.description,
+        values.mainImageKey,
+        values.imageHash,
+        values.purchaseDate,
+        values.purchaseLocation,
+        values.price,
+        values.currency,
+        values.status,
+        values.quantity,
+        values.isDuplicate,
+        values.duplicateOfItemId,
+        values.searchText,
+      ),
+    ...relationStatements(id, data, tags),
+  ]);
 
-  return toItemView(item);
+  const item = await getItemById(id);
+  if (!item) throw new Error("收藏建立後無法讀取。");
+  return item;
 }
 
 export async function updateItem(id: string, input: unknown) {
+  const current = await getItemById(id);
+  if (!current) throw new Error("找不到收藏品。");
+
   const data = itemSchema.parse(input);
-  const tags = normalizeTags(data.tags);
+  const tags = normalizedTags(data.tags);
+  const values = itemBindings(data, tags);
+  if (values.duplicateOfItemId === id) {
+    throw new Error("收藏不能標記為自己的重複項目。");
+  }
+
   const db = getDb();
+  await db.batch([
+    db
+      .prepare(
+        `UPDATE items SET
+          category_id = ?, name = ?, brand = ?, series = ?, model_no = ?, year = ?,
+          description = ?, main_image_key = ?, image_hash = ?, purchase_date = ?,
+          purchase_location = ?, price = ?, currency = ?, status = ?, quantity = ?,
+          is_duplicate = ?, duplicate_of_item_id = ?, search_text = ?, updated_at = datetime('now')
+         WHERE id = ?`,
+      )
+      .bind(
+        values.categoryId,
+        values.name,
+        values.brand,
+        values.series,
+        values.modelNo,
+        values.year,
+        values.description,
+        values.mainImageKey,
+        values.imageHash,
+        values.purchaseDate,
+        values.purchaseLocation,
+        values.price,
+        values.currency,
+        values.status,
+        values.quantity,
+        values.isDuplicate,
+        values.duplicateOfItemId,
+        values.searchText,
+        id,
+      ),
+    db.prepare("DELETE FROM item_tags WHERE item_id = ?").bind(id),
+    db.prepare("DELETE FROM item_images WHERE item_id = ?").bind(id),
+    ...relationStatements(id, data, tags),
+    db.prepare("DELETE FROM tags WHERE NOT EXISTS (SELECT 1 FROM item_tags WHERE item_tags.tag_id = tags.id)"),
+  ]);
 
-  const item = await db.$transaction(async (tx) => {
-    await tx.itemTag.deleteMany({ where: { itemId: id } });
-    await tx.itemImage.deleteMany({ where: { itemId: id } });
+  const retainedImageUrls = new Set([
+    data.mainImageUrl || "",
+    ...data.images.map((image) => image.imageUrl),
+  ]);
+  const removedImageUrls = [
+    current.mainImageUrl,
+    ...current.images.map((image) => image.imageUrl),
+  ].filter((imageUrl): imageUrl is string => Boolean(imageUrl && !retainedImageUrls.has(imageUrl)));
+  await Promise.all(removedImageUrls.map((imageUrl) => deleteItemImage(imageUrl)));
 
-    return tx.item.update({
-      where: { id },
-      data: {
-        ...toItemData(data, tags),
-        images: {
-          create: data.images.map((image, index) => ({
-            imageUrl: image.imageUrl,
-            imageHash: image.imageHash || null,
-            sortOrder: image.sortOrder ?? index,
-          })),
-        },
-        itemTags: {
-          create: tags.map((tagName) => ({
-            tag: {
-              connectOrCreate: {
-                where: { name: tagName },
-                create: { name: tagName },
-              },
-            },
-          })),
-        },
-      },
-      include: itemInclude,
-    });
-  });
-
-  return toItemView(item);
+  const item = await getItemById(id);
+  if (!item) throw new Error("收藏更新後無法讀取。");
+  return item;
 }
 
 export async function deleteItem(id: string) {
-  return getDb().item.delete({ where: { id }, include: itemInclude });
-}
+  const current = await getItemById(id);
+  if (!current) throw new Error("找不到收藏品。");
 
-export async function getItemById(id: string) {
-  const item = await getDb().item.findUnique({
-    where: { id },
-    include: itemInclude,
-  });
-  return item ? toItemView(item) : null;
-}
-
-export async function getItemsByCategory(categoryId: string) {
-  const items = await getDb().item.findMany({
-    where: { categoryId },
-    orderBy: { createdAt: "desc" },
-    include: itemInclude,
-  });
-  return items.map(toItemView);
-}
-
-export async function searchItems(query?: string) {
-  const normalized = normalizeText(query);
-  const items = await getDb().item.findMany({
-    where: normalized ? { searchText: { contains: normalized, mode: "insensitive" } } : undefined,
-    orderBy: { createdAt: "desc" },
-    include: itemInclude,
-    take: 200,
-  });
-  return items.map(toItemView);
-}
-
-export async function getAllTags() {
-  return getDb().tag.findMany({ orderBy: { name: "asc" } });
+  const db = getDb();
+  await db.batch([
+    db.prepare("DELETE FROM items WHERE id = ?").bind(id),
+    db.prepare("DELETE FROM tags WHERE NOT EXISTS (SELECT 1 FROM item_tags WHERE item_tags.tag_id = tags.id)"),
+  ]);
+  await Promise.all(
+    [current.mainImageUrl, ...current.images.map((image) => image.imageUrl)]
+      .filter((imageUrl): imageUrl is string => Boolean(imageUrl))
+      .map((imageUrl) => deleteItemImage(imageUrl)),
+  );
+  return current;
 }

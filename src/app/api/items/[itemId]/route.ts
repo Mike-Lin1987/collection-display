@@ -7,7 +7,7 @@ type Params = Promise<{ itemId: string }>;
 
 export async function GET(_request: Request, segmentData: { params: Params }) {
   if (!isDatabaseConfigured()) {
-    return NextResponse.json({ error: "DATABASE_URL is not configured." }, { status: 503 });
+    return NextResponse.json({ error: "Sites D1 is not configured." }, { status: 503 });
   }
 
   const { itemId } = await segmentData.params;
@@ -17,10 +17,10 @@ export async function GET(_request: Request, segmentData: { params: Params }) {
 }
 
 export async function PUT(request: Request, segmentData: { params: Params }) {
-  const unauthorized = await assertAdminApi();
+  const unauthorized = await assertAdminApi(request);
   if (unauthorized) return unauthorized;
   if (!isDatabaseConfigured()) {
-    return NextResponse.json({ error: "DATABASE_URL is not configured." }, { status: 503 });
+    return NextResponse.json({ error: "Sites D1 is not configured." }, { status: 503 });
   }
 
   try {
@@ -35,14 +35,21 @@ export async function PUT(request: Request, segmentData: { params: Params }) {
   }
 }
 
-export async function DELETE(_request: Request, segmentData: { params: Params }) {
-  const unauthorized = await assertAdminApi();
+export async function DELETE(request: Request, segmentData: { params: Params }) {
+  const unauthorized = await assertAdminApi(request);
   if (unauthorized) return unauthorized;
   if (!isDatabaseConfigured()) {
-    return NextResponse.json({ error: "DATABASE_URL is not configured." }, { status: 503 });
+    return NextResponse.json({ error: "Sites D1 is not configured." }, { status: 503 });
   }
 
-  const { itemId } = await segmentData.params;
-  await deleteItem(itemId);
-  return NextResponse.json({ ok: true });
+  try {
+    const { itemId } = await segmentData.params;
+    await deleteItem(itemId);
+    return NextResponse.json({ ok: true });
+  } catch (error) {
+    return NextResponse.json(
+      { error: error instanceof Error ? error.message : "刪除收藏品失敗。" },
+      { status: 400 },
+    );
+  }
 }

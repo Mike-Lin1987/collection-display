@@ -19,6 +19,11 @@
 
 # production
 /build
+/dist/
+/.vinext/
+
+# local Sites storage
+/.wrangler/
 
 # misc
 .DS_Store
@@ -49,5 +54,5 @@ next-env.d.ts
 .agents/
 outputs/
 
-# private source photos are stored locally / Vercel Blob, not in Git
+# private source photos are stored locally / Sites R2, not in Git
 照片/

@@ -33,9 +33,6 @@ export const itemSchema = z.object({
   quantity: z.coerce.number().int().min(1).default(1),
   isDuplicate: z.coerce.boolean().default(false),
   duplicateOfItemId: optionalText,
-  aiIdentified: z.coerce.boolean().default(false),
-  aiIdentificationConfidence: z.coerce.number().int().min(0).max(100).optional().nullable(),
-  aiLastCheckedAt: optionalText,
   tags: z.array(z.string().trim().min(1)).default([]),
   images: z
     .array(

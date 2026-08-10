@@ -1,31 +1,15 @@
-import { PrismaPg } from "@prisma/adapter-pg";
-import { PrismaClient } from "@/generated/prisma/client";
+import "server-only";
 
-type PrismaGlobal = typeof globalThis & {
-  prisma?: PrismaClient;
-};
+import { env } from "cloudflare:workers";
 
 export function isDatabaseConfigured() {
-  const connectionString = process.env.DATABASE_URL?.trim();
-  return Boolean(connectionString);
-}
-
-function createPrismaClient() {
-  const connectionString = process.env.DATABASE_URL;
-  if (!connectionString) {
-    throw new Error("DATABASE_URL is not configured.");
-  }
-
-  const adapter = new PrismaPg({ connectionString });
-  return new PrismaClient({ adapter });
+  return Boolean(env.DB);
 }
 
 export function getDb() {
-  const globalForPrisma = globalThis as PrismaGlobal;
-
-  if (!globalForPrisma.prisma) {
-    globalForPrisma.prisma = createPrismaClient();
+  if (!env.DB) {
+    throw new Error("D1 binding DB is not configured.");
   }
 
-  return globalForPrisma.prisma;
+  return env.DB;
 }

@@ -197,6 +197,23 @@ export function ItemForm({ categories, item }: ItemFormProps) {
     }
   }
 
+  async function deleteCurrentItem() {
+    if (!item || !window.confirm(`確定要刪除「${item.name}」嗎？這個動作無法復原。`)) return;
+    setBusy("delete");
+    setMessage(null);
+    try {
+      const response = await fetch(`/api/items/${item.id}`, { method: "DELETE" });
+      const result = (await response.json()) as { error?: string };
+      if (!response.ok) throw new Error(result.error || "刪除收藏品失敗。");
+      router.push(`/collections/${item.categorySlug}`);
+      router.refresh();
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "刪除收藏品失敗。");
+    } finally {
+      setBusy(null);
+    }
+  }
+
   return (
     <form onSubmit={saveItem} className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_360px]">
       <div className="space-y-6">
@@ -364,6 +381,17 @@ export function ItemForm({ categories, item }: ItemFormProps) {
             {busy === "save" ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
             儲存收藏
           </button>
+          {item ? (
+            <button
+              type="button"
+              onClick={deleteCurrentItem}
+              disabled={busy !== null}
+              className="mt-3 inline-flex h-11 w-full items-center justify-center gap-2 rounded-[8px] border border-red-200 bg-white px-4 text-sm font-medium text-red-700 disabled:opacity-50"
+            >
+              {busy === "delete" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Trash2 className="h-4 w-4" />}
+              刪除收藏品
+            </button>
+          ) : null}
         </div>
       </aside>
     </form>
