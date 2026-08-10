@@ -4,6 +4,10 @@
 
 本專案不使用 Firebase，也不再依賴 Supabase、Prisma、Vercel Blob、Vercel 部署或外部 OpenAI API。
 
+正式網站：https://mike-lin-collection-museum.mike-lin1987.chatgpt.site
+
+目前正式站已有 3 個分類、36 筆收藏與 36 張主圖片：寶可夢 27 筆、超級瑪利歐 9 筆，以及空白的多美小汽車分類。搬移完成後已核對數量、欄位、關聯與圖片校驗碼，差異為 0。
+
 ## 功能
 
 - 公開收藏館：訪客不需登入即可瀏覽首頁、分類、收藏卡片與詳細頁。
@@ -53,6 +57,13 @@ npm run db:generate
 
 依收藏擁有者明確選擇，本版本不要求登入。任何取得網站網址的人都能進入管理頁、呼叫寫入 API、上傳圖片，以及新增、修改或刪除收藏資料。這也代表網站可能遭未授權修改、刪除或儲存空間濫用；如需限制存取，應在後續版本重新啟用 Sites 身分驗證。
 
+## 圖片上傳
+
+- 每張圖片上限為 10 MB。
+- 支援 JPEG、PNG、WebP 與 GIF。
+- 主圖片、附圖與搬移圖片都套用相同限制。
+- 圖片 hash 只用於尋找可能相同的收藏，無法自動判斷收藏分類；新增收藏時仍需手動選擇分類。
+
 ## 搬移 36 筆既有收藏
 
 Supabase 專案因免費方案同時啟用專案數上限而無法恢復，舊站 API 也無法讀取。因此備份依照收藏擁有者先前指定的本機來源重建：
@@ -67,15 +78,11 @@ Supabase 專案因免費方案同時啟用專案數上限而無法恢復，舊�
 npm run migration:local -- "完整路徑/照片"
 ```
 
-輸出位於被 Git 忽略的 `outputs/sites-migration/`，包含 `manifest.json` 與 36 張圖片；清單包含原本的寶可夢、超級瑪利歐，以及新增的空白「多美小汽車」分類。進入正式站的 `/admin/migration` 後選擇清單與圖片，即可分批匯入。匯入會保留分類、名稱、品牌、系列、型號、研究簡介、標籤、圖片 hash 與圖片；同一份備份可安全重跑。完成後會逐筆核對數量、ID、欄位、標籤關聯、重複連結、圖片是否存在及 SHA-256 校驗碼；全部相符前不要停用舊網站。
-
-如舊 Supabase 專案日後恢復，可使用唯讀來源匯出：
-
-```bash
-npm run export:legacy
-```
+輸出位於被 Git 忽略的 `outputs/sites-migration/`，包含 `manifest.json` 與 36 張圖片；清單包含原本的寶可夢、超級瑪利歐，以及新增的空白「多美小汽車」分類。進入正式站的 `/admin/migration` 後選擇清單與圖片，即可分批匯入。匯入會保留分類、名稱、品牌、系列、型號、研究簡介、標籤、圖片 hash 與圖片；同一份備份可安全重跑。完成後會逐筆核對數量、ID、欄位、標籤關聯、重複連結、圖片是否存在及 SHA-256 校驗碼。本次正式搬移已完成全部核對。
 
 舊站無法提供的 UUID 與原始資料庫建立時間，會以可重複產生的 ID 與照片時間替代。
+
+搬移與核對完成後，原本的 Vercel `collection-display` 與 Supabase `Collection Display` 專案已於 2026-08-11 永久刪除。GitHub repository 與 GPT Sites 正式站不受影響。
 
 ## Possible Match 規則
 
@@ -104,4 +111,4 @@ npm run build
 
 部署由 GPT Sites 管理。`.openai/hosting.json` 只保存 Sites 專案 ID 與 binding 名稱。每次部署前必須完成驗證、提交並推送完全相同的原始碼，再建立 Sites 版本。
 
-初次搬移完成並核對 3 個分類、36 筆收藏、36 張可讀圖片前，保留既有 Vercel 與 Supabase 資源。停用或刪除舊服務需要另一次明確確認。
+目前正式部署為 GPT Sites 第 5 版，存取模式為公開。舊 Vercel 與 Supabase 專案已刪除，不應再加入相關環境變數或部署步驟。
