@@ -7,6 +7,13 @@ const optionalText = z
   .optional()
   .nullable();
 
+const decimalPrice = z
+  .string()
+  .trim()
+  .regex(/^(?:0|[1-9]\d*)(?:\.\d+)?$/, "價格必須是大於或等於 0 的十進位數字。")
+  .optional()
+  .nullable();
+
 export const categorySchema = z.object({
   slug: z.string().trim().min(1),
   name: z.string().trim().min(1),
@@ -27,15 +34,12 @@ export const itemSchema = z.object({
   imageHash: optionalText,
   purchaseDate: optionalText,
   purchaseLocation: optionalText,
-  price: z.coerce.number().nonnegative().optional().nullable(),
+  price: decimalPrice,
   currency: optionalText.default("TWD"),
   status: z.string().trim().min(1).default("全新"),
   quantity: z.coerce.number().int().min(1).default(1),
   isDuplicate: z.coerce.boolean().default(false),
   duplicateOfItemId: optionalText,
-  aiIdentified: z.coerce.boolean().default(false),
-  aiIdentificationConfidence: z.coerce.number().int().min(0).max(100).optional().nullable(),
-  aiLastCheckedAt: optionalText,
   tags: z.array(z.string().trim().min(1)).default([]),
   images: z
     .array(

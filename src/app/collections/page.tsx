@@ -28,17 +28,11 @@ export default async function CollectionsPage() {
         <Link href="/" className="text-sm text-stone-500 hover:text-stone-950">
           首頁
         </Link>
-        <div className="mt-4 flex flex-wrap items-end justify-between gap-4">
+        <div className="mt-4">
           <div>
             <h1 className="text-4xl font-semibold tracking-tight text-stone-950">全部分類</h1>
             <p className="mt-3 text-stone-600">依收藏主題瀏覽每一個展示空間。</p>
           </div>
-          <Link
-            href="/admin/categories"
-            className="rounded-[8px] bg-stone-950 px-4 py-2 text-sm text-white"
-          >
-            管理分類
-          </Link>
         </div>
         <div className="mt-8 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
           {categories.map((category) => (

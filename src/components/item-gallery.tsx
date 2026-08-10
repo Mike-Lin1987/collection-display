@@ -9,7 +9,7 @@ import { ItemCard } from "./item-card";
 export function ItemGallery({ items }: { items: ItemView[] }) {
   const [filters, setFilters] = useState<ItemFilter>({});
   const tags = useMemo(
-    () => Array.from(new Set(items.flatMap((item) => item.tags))).sort((a, b) => a.localeCompare(b)),
+    () => Array.from(new Set(items.flatMap((item) => item.tags))).sort(),
     [items],
   );
   const years = useMemo(

@@ -1,11 +1,10 @@
 import { NextResponse } from "next/server";
-import { assertAdminApi } from "@/lib/auth";
 import { isDatabaseConfigured } from "@/lib/db";
 import { createItem, searchItems } from "@/lib/items";
 
 export async function GET(request: Request) {
   if (!isDatabaseConfigured()) {
-    return NextResponse.json({ error: "DATABASE_URL is not configured." }, { status: 503 });
+    return NextResponse.json({ error: "Sites D1 is not configured." }, { status: 503 });
   }
 
   const { searchParams } = new URL(request.url);
@@ -14,10 +13,8 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
-  const unauthorized = await assertAdminApi();
-  if (unauthorized) return unauthorized;
   if (!isDatabaseConfigured()) {
-    return NextResponse.json({ error: "DATABASE_URL is not configured." }, { status: 503 });
+    return NextResponse.json({ error: "Sites D1 is not configured." }, { status: 503 });
   }
 
   try {

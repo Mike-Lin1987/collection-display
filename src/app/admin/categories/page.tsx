@@ -1,14 +1,12 @@
 import { AdminShell } from "@/components/admin-shell";
 import { CategoryManager } from "@/components/category-manager";
 import { DatabaseSetupNotice } from "@/components/database-setup-notice";
-import { requireAdminPage } from "@/lib/auth";
 import { getCategories } from "@/lib/categories";
 import { isDatabaseConfigured } from "@/lib/db";
 
 export const dynamic = "force-dynamic";
 
 export default async function AdminCategoriesPage() {
-  await requireAdminPage();
   if (!isDatabaseConfigured()) {
     return (
       <AdminShell>

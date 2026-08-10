@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Plus, Search } from "lucide-react";
+import { LockKeyhole, Search } from "lucide-react";
 import { CollectionCard } from "@/components/collection-card";
 import { DatabaseSetupNotice } from "@/components/database-setup-notice";
 import { getCategories } from "@/lib/categories";
@@ -39,10 +39,11 @@ export default async function Home() {
             </Link>
             <Link
               href="/admin/items/new"
-              className="inline-flex items-center gap-2 rounded-[8px] bg-stone-950 px-3 py-2 text-sm text-white"
+              className="inline-flex h-9 w-9 items-center justify-center rounded-[8px] text-stone-600 hover:bg-stone-100"
+              title="收藏管理"
+              aria-label="收藏管理"
             >
-              <Plus className="h-4 w-4" />
-              新增收藏
+              <LockKeyhole className="h-4 w-4" />
             </Link>
           </nav>
         </div>

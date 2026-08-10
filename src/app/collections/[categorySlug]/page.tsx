@@ -1,6 +1,5 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Plus } from "lucide-react";
 import { DatabaseSetupNotice } from "@/components/database-setup-notice";
 import { ItemGallery } from "@/components/item-gallery";
 import { getCategoryBySlug } from "@/lib/categories";
@@ -33,7 +32,7 @@ export default async function CategoryPage({ params }: { params: Params }) {
   return (
     <main className="min-h-screen bg-[#faf8f3]">
       <div className="mx-auto max-w-7xl px-4 py-10 sm:px-6 lg:px-8">
-        <div className="flex flex-wrap items-end justify-between gap-4">
+        <div>
           <div>
             <div className="flex gap-2 text-sm text-stone-500">
               <Link href="/">首頁</Link>
@@ -47,13 +46,6 @@ export default async function CategoryPage({ params }: { params: Params }) {
               {category.description || `${category._count.items} 件收藏品`}
             </p>
           </div>
-          <Link
-            href="/admin/items/new"
-            className="inline-flex items-center gap-2 rounded-[8px] bg-stone-950 px-4 py-2 text-sm text-white"
-          >
-            <Plus className="h-4 w-4" />
-            新增收藏
-          </Link>
         </div>
         <div className="mt-8">
           <ItemGallery items={items} />

@@ -1,11 +1,10 @@
 import Link from "next/link";
-import { Box, Folder, Settings, Sparkles } from "lucide-react";
+import { Box, Folder, Settings } from "lucide-react";
 
 const links = [
-  { href: "/admin/ai-identify", label: "AI 已收藏檢查", icon: Sparkles },
-  { href: "/admin/items/new", label: "新增收藏", icon: Box },
+  { href: "/admin/items/new", label: "新增收藏品", icon: Box },
   { href: "/admin/categories", label: "分類管理", icon: Folder },
-  { href: "/admin/settings", label: "設定", icon: Settings },
+  { href: "/admin/settings", label: "常用設定", icon: Settings },
 ];
 
 export function AdminShell({ children }: { children: React.ReactNode }) {
@@ -14,9 +13,9 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
       <header className="border-b border-stone-200 bg-white">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4 px-4 py-4 sm:px-6 lg:px-8">
           <Link href="/" className="text-lg font-semibold text-stone-950">
-            個人收藏博物館
+            我的收藏博物館
           </Link>
-          <nav className="flex flex-wrap gap-2">
+          <nav className="flex flex-wrap items-center gap-2" aria-label="收藏管理">
             {links.map((link) => {
               const Icon = link.icon;
               return (

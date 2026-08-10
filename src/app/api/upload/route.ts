@@ -1,11 +1,7 @@
 import { NextResponse } from "next/server";
-import { assertAdminApi } from "@/lib/auth";
 import { uploadItemImage } from "@/lib/blob";
 
 export async function POST(request: Request) {
-  const unauthorized = await assertAdminApi();
-  if (unauthorized) return unauthorized;
-
   try {
     const formData = await request.formData();
     const file = formData.get("file");
