@@ -33,6 +33,11 @@ export function ItemCard({ item }: { item: ItemView }) {
                 重複
               </span>
             ) : null}
+            {item.pendingDetails ? (
+              <span className="shrink-0 rounded-full bg-sky-100 px-2 py-1 text-xs text-sky-800">
+                待補資料
+              </span>
+            ) : null}
           </div>
           <p className="mt-1 text-sm text-stone-500">{item.brand || "未填品牌"}</p>
         </div>

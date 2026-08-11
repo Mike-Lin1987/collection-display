@@ -15,6 +15,9 @@ export default defineConfig({
         r2Buckets: ["IMAGES"],
         bindings: {
           TEST_MIGRATIONS: await readD1Migrations(path.join(root, "drizzle")),
+          AI_MANAGEMENT_PASSWORD: "test-management-password",
+          AI_SESSION_SECRET: "test-session-secret-with-at-least-32-characters",
+          OPENAI_API_KEY: "test-openai-key",
         },
       },
     })),

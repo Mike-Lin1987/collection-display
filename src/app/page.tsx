@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { LockKeyhole, Search } from "lucide-react";
+import { Camera, Images, LockKeyhole, Search } from "lucide-react";
 import { CollectionCard } from "@/components/collection-card";
 import { DatabaseSetupNotice } from "@/components/database-setup-notice";
 import { getCategories } from "@/lib/categories";
@@ -58,6 +58,20 @@ export default async function Home() {
             <p className="mt-5 max-w-2xl text-lg leading-8 text-stone-600">
               把寶可夢娃娃、多美小汽車、星巴克杯與旅行紀念品整理成可以瀏覽、搜尋與管理的私人展覽。
             </p>
+            <div className="mt-6 flex flex-wrap gap-3">
+              <Link
+                href="/admin/intake#ownership-check"
+                className="inline-flex h-12 items-center gap-2 rounded-[8px] bg-stone-950 px-5 font-medium text-white"
+              >
+                <Camera className="h-4 w-4" /> 辨識是否已經擁有
+              </Link>
+              <Link
+                href="/admin/intake#batch-intake"
+                className="inline-flex h-12 items-center gap-2 rounded-[8px] border border-stone-300 bg-white px-5 font-medium text-stone-800"
+              >
+                <Images className="h-4 w-4" /> 批量上傳照片
+              </Link>
+            </div>
           </div>
           <div className="rounded-[8px] border border-stone-200 bg-white p-5 shadow-sm">
             <div className="flex items-center gap-3 text-stone-600">

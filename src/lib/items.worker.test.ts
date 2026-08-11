@@ -5,6 +5,7 @@ import {
   deleteItem,
   getItemById,
   getItemsByCategory,
+  getPendingItems,
   searchItems,
   updateItem,
 } from "./items";
@@ -177,5 +178,48 @@ describe("Collection Item storage", () => {
 
     await deleteItem(created.id);
     await expect(env.IMAGES.head("items/lifecycle/main-new.jpg")).resolves.toBeNull();
+  });
+
+  it("keeps a batch-created Collection Item pending until details are completed", async () => {
+    const created = await createItem({
+      categoryId: "category-1",
+      name: "待確認皮卡丘",
+      currency: "TWD",
+      status: "收藏中",
+      quantity: 1,
+      pendingDetails: true,
+      recognitionStatus: "recognized",
+      recognitionConfidence: 0.91,
+      tags: [],
+      images: [],
+    });
+
+    expect(created).toMatchObject({
+      pendingDetails: true,
+      recognitionStatus: "recognized",
+      recognitionConfidence: 0.91,
+    });
+
+    const completed = await updateItem(created.id, {
+      ...created,
+      pendingDetails: false,
+    });
+    expect(completed.pendingDetails).toBe(false);
+  });
+
+  it("filters the Pending Details queue without including existing complete items", async () => {
+    await createItem({
+      categoryId: "category-1",
+      name: "待補資料收藏",
+      currency: "TWD",
+      status: "收藏中",
+      quantity: 1,
+      pendingDetails: true,
+      tags: [],
+      images: [],
+    });
+
+    const pending = await getPendingItems();
+    expect(pending.map((item) => item.name)).toEqual(["待補資料收藏"]);
   });
 });

@@ -33,6 +33,10 @@ export type ItemView = {
   isDuplicate: boolean;
   duplicateOfItemId: string | null;
   duplicateOfItem: DuplicateLink | null;
+  pendingDetails: boolean;
+  recognitionStatus: "not_requested" | "recognized" | "failed";
+  recognitionConfidence: number | null;
+  duplicateReviewStatus: "not_required" | "pending" | "separate" | "linked";
   searchText: string;
   createdAt: string;
   updatedAt: string;
@@ -68,6 +72,10 @@ type ItemRecord = {
   duplicateOfItemId: string | null;
   duplicateName: string | null;
   duplicateMainImageKey: string | null;
+  pendingDetails: number;
+  recognitionStatus: ItemView["recognitionStatus"];
+  recognitionConfidence: number | null;
+  duplicateReviewStatus: ItemView["duplicateReviewStatus"];
   searchText: string;
   createdAt: string;
   updatedAt: string;
@@ -138,6 +146,10 @@ async function hydrateItem(item: ItemRecord): Promise<ItemView> {
             mainImageUrl: imageUrlFromKey(item.duplicateMainImageKey),
           }
         : null,
+    pendingDetails: Boolean(item.pendingDetails),
+    recognitionStatus: item.recognitionStatus,
+    recognitionConfidence: item.recognitionConfidence,
+    duplicateReviewStatus: item.duplicateReviewStatus,
     searchText: item.searchText,
     createdAt: normalizeTimestamp(item.createdAt),
     updatedAt: normalizeTimestamp(item.updatedAt),
@@ -175,6 +187,10 @@ const itemSelect = `
     items.duplicate_of_item_id AS duplicateOfItemId,
     duplicate.name AS duplicateName,
     duplicate.main_image_key AS duplicateMainImageKey,
+    items.pending_details AS pendingDetails,
+    items.recognition_status AS recognitionStatus,
+    items.recognition_confidence AS recognitionConfidence,
+    items.duplicate_review_status AS duplicateReviewStatus,
     items.search_text AS searchText,
     items.created_at AS createdAt,
     items.updated_at AS updatedAt
@@ -203,6 +219,18 @@ export async function getItemsByCategory(categoryId: string) {
   return readItems(
     "WHERE items.category_id = ? ORDER BY items.created_at DESC, items.id DESC LIMIT 200",
     [categoryId],
+  );
+}
+
+export async function getPendingItems() {
+  return readItems(
+    "WHERE items.pending_details = 1 ORDER BY items.created_at DESC, items.id DESC LIMIT 200",
+  );
+}
+
+export async function getItemsAwaitingDuplicateReview() {
+  return readItems(
+    "WHERE items.duplicate_review_status = 'pending' ORDER BY items.created_at DESC, items.id DESC LIMIT 200",
   );
 }
 
@@ -258,6 +286,11 @@ function itemBindings(data: ItemInput, tags: string[]) {
     quantity: data.quantity || 1,
     isDuplicate: data.isDuplicate ? 1 : 0,
     duplicateOfItemId: data.duplicateOfItemId || null,
+    pendingDetails: data.pendingDetails ? 1 : 0,
+    recognitionStatus: data.recognitionStatus,
+    recognitionConfidence: data.recognitionConfidence ?? null,
+    duplicateReviewStatus: data.duplicateReviewStatus,
+    intakeKey: data.intakeKey || null,
     searchText: buildSearchText({
       name: data.name,
       brand: data.brand,
@@ -325,8 +358,9 @@ export async function createItem(input: unknown) {
         `INSERT INTO items (
           id, category_id, name, brand, series, model_no, year, description,
           main_image_key, image_hash, purchase_date, purchase_location, price,
-          currency, status, quantity, is_duplicate, duplicate_of_item_id, search_text
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          currency, status, quantity, is_duplicate, duplicate_of_item_id, pending_details,
+          recognition_status, recognition_confidence, duplicate_review_status, intake_key, search_text
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .bind(
         id,
@@ -347,6 +381,11 @@ export async function createItem(input: unknown) {
         values.quantity,
         values.isDuplicate,
         values.duplicateOfItemId,
+        values.pendingDetails,
+        values.recognitionStatus,
+        values.recognitionConfidence,
+        values.duplicateReviewStatus,
+        values.intakeKey,
         values.searchText,
       ),
     ...relationStatements(id, data, tags),
@@ -355,6 +394,14 @@ export async function createItem(input: unknown) {
   const item = await getItemById(id);
   if (!item) throw new Error("收藏建立後無法讀取。");
   return item;
+}
+
+export async function getItemByIntakeKey(intakeKey: string) {
+  const item = await getDb()
+    .prepare(`${itemSelect} WHERE items.intake_key = ? LIMIT 1`)
+    .bind(intakeKey)
+    .first<ItemRecord>();
+  return item ? hydrateItem(item) : null;
 }
 
 export async function updateItem(id: string, input: unknown) {
@@ -376,7 +423,9 @@ export async function updateItem(id: string, input: unknown) {
           category_id = ?, name = ?, brand = ?, series = ?, model_no = ?, year = ?,
           description = ?, main_image_key = ?, image_hash = ?, purchase_date = ?,
           purchase_location = ?, price = ?, currency = ?, status = ?, quantity = ?,
-          is_duplicate = ?, duplicate_of_item_id = ?, search_text = ?, updated_at = datetime('now')
+          is_duplicate = ?, duplicate_of_item_id = ?, pending_details = ?, recognition_status = ?,
+          recognition_confidence = ?, duplicate_review_status = ?, search_text = ?,
+          updated_at = datetime('now')
          WHERE id = ?`,
       )
       .bind(
@@ -397,6 +446,10 @@ export async function updateItem(id: string, input: unknown) {
         values.quantity,
         values.isDuplicate,
         values.duplicateOfItemId,
+        values.pendingDetails,
+        values.recognitionStatus,
+        values.recognitionConfidence,
+        values.duplicateReviewStatus,
         values.searchText,
         id,
       ),

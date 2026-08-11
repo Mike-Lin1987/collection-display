@@ -53,6 +53,8 @@ next-env.d.ts
 # local agent/work artifacts
 .agents/
 outputs/
+test-results/
+.codex-*.log
 
 # private source photos are stored locally / Sites R2, not in Git
 照片/

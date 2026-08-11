@@ -3,6 +3,7 @@ import {
   index,
   integer,
   primaryKey,
+  real,
   sqliteTable,
   text,
   uniqueIndex,
@@ -59,6 +60,11 @@ export const items = sqliteTable(
     duplicateOfItemId: text("duplicate_of_item_id").references((): ReturnType<typeof text> => items.id, {
       onDelete: "set null",
     }),
+    pendingDetails: integer("pending_details", { mode: "boolean" }).notNull().default(false),
+    recognitionStatus: text("recognition_status").notNull().default("not_requested"),
+    recognitionConfidence: real("recognition_confidence"),
+    duplicateReviewStatus: text("duplicate_review_status").notNull().default("not_required"),
+    intakeKey: text("intake_key"),
     searchText: text("search_text").notNull(),
     ...timestamps,
   },
@@ -71,8 +77,19 @@ export const items = sqliteTable(
     index("idx_items_year").on(table.year),
     index("idx_items_status").on(table.status),
     index("idx_items_image_hash").on(table.imageHash),
+    index("idx_items_pending_details").on(table.pendingDetails, table.createdAt),
+    index("idx_items_duplicate_review_status").on(table.duplicateReviewStatus, table.createdAt),
+    uniqueIndex("items_intake_key_unique").on(table.intakeKey),
   ],
 );
+
+export const managementLoginAttempts = sqliteTable("management_login_attempts", {
+  identifier: text("identifier").primaryKey(),
+  failures: integer("failures").notNull().default(0),
+  windowStartedAt: integer("window_started_at").notNull(),
+  blockedUntil: integer("blocked_until").notNull().default(0),
+  updatedAt: integer("updated_at").notNull(),
+});
 
 export const itemImages = sqliteTable(
   "item_images",
