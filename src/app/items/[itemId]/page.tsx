@@ -72,6 +72,11 @@ export default async function ItemDetailPage({ params }: { params: Params }) {
                   重複收藏
                 </span>
               ) : null}
+              {item.pendingDetails ? (
+                <span className="rounded-full bg-sky-100 px-3 py-1 text-sm text-sky-800">
+                  待補資料
+                </span>
+              ) : null}
             </div>
             <p className="mt-5 leading-7 text-stone-600">{item.description || "尚未填寫備註。"}</p>
             <dl className="mt-6 grid grid-cols-2 gap-4 text-sm">
@@ -106,6 +111,14 @@ export default async function ItemDetailPage({ params }: { params: Params }) {
                   {item.duplicateOfItem.name}
                 </Link>
               </div>
+            ) : null}
+            {item.pendingDetails ? (
+              <Link
+                href={`/admin/items/${item.id}/edit`}
+                className="mt-6 inline-flex h-11 items-center rounded-[8px] bg-sky-700 px-4 text-sm font-medium text-white"
+              >
+                補資料與確認內容
+              </Link>
             ) : null}
           </section>
         </div>

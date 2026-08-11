@@ -43,3 +43,19 @@ _Avoid_: Final custom domain
 **Legacy Service Retirement**:
 The post-verification process of exporting a complete backup and then releasing the old Supabase and Vercel resources only after separate destructive-action approval.
 _Avoid_: Automatic deletion
+
+**Batch Collection Intake**:
+A password-protected workflow that turns a user-selected group of photos into separate Collection Items within one existing Collection Category.
+_Avoid_: Bulk migration, automatic categorization
+
+**Pending Details Collection Item**:
+A saved Collection Item whose photo and recognized descriptive fields are available but whose owner-managed details still require review or completion.
+_Avoid_: Failed import, temporary item
+
+**Ownership Check**:
+An ephemeral comparison of one newly captured photo against existing Collection Items that reports Possible Matches without saving the photo, result, or a new Collection Item.
+_Avoid_: Collection intake, duplicate creation
+
+**Duplicate Review Group**:
+A new Collection Item shown beside its Possible Matches so the owner can keep both, link a duplicate holding, or remove an accidental duplicate upload.
+_Avoid_: Automatic merge, confirmed duplicate

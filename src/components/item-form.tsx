@@ -2,10 +2,11 @@
 
 import Image from "next/image";
 import { useRouter } from "next/navigation";
-import { useMemo, useState } from "react";
-import { Camera, Loader2, Plus, Trash2 } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Camera, CheckCircle2, Loader2, Plus, Trash2 } from "lucide-react";
 import type { DuplicateCandidate } from "@/lib/duplicate";
 import { generateImageHash } from "@/lib/imageHash";
+import { normalizeImageFile } from "@/lib/imageNormalization";
 import type { ItemView } from "@/lib/items";
 import { DuplicateCandidates } from "./duplicate-candidates";
 
@@ -18,6 +19,7 @@ type ItemImageInput = {
   imageUrl: string;
   imageHash?: string | null;
   sortOrder: number;
+  previewUrl?: string;
 };
 
 type ItemFormProps = {
@@ -51,6 +53,7 @@ export function ItemForm({ categories, item }: ItemFormProps) {
   const [year, setYear] = useState(item?.year?.toString() || "");
   const [description, setDescription] = useState(item?.description || "");
   const [mainImageUrl, setMainImageUrl] = useState(item?.mainImageUrl || "");
+  const [mainPreviewUrl, setMainPreviewUrl] = useState("");
   const [imageHash, setImageHash] = useState(item?.imageHash || "");
   const [purchaseDate, setPurchaseDate] = useState(item?.purchaseDate?.slice(0, 10) || "");
   const [purchaseLocation, setPurchaseLocation] = useState(item?.purchaseLocation || "");
@@ -71,8 +74,24 @@ export function ItemForm({ categories, item }: ItemFormProps) {
   const [duplicateDecision, setDuplicateDecision] = useState<"new" | "same" | "duplicate-record">(
     item?.isDuplicate ? "duplicate-record" : "new",
   );
+  const [pendingDetails, setPendingDetails] = useState(item?.pendingDetails ?? false);
   const [busy, setBusy] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
+  const previewUrlsRef = useRef<{ main: string; gallery: string[] }>({ main: "", gallery: [] });
+
+  useEffect(() => {
+    previewUrlsRef.current = {
+      main: mainPreviewUrl,
+      gallery: images.flatMap((image) => (image.previewUrl ? [image.previewUrl] : [])),
+    };
+  }, [images, mainPreviewUrl]);
+
+  useEffect(() => {
+    return () => {
+      if (previewUrlsRef.current.main) URL.revokeObjectURL(previewUrlsRef.current.main);
+      previewUrlsRef.current.gallery.forEach((url) => URL.revokeObjectURL(url));
+    };
+  }, []);
 
   const tags = useMemo(
     () =>
@@ -88,7 +107,13 @@ export function ItemForm({ categories, item }: ItemFormProps) {
     setBusy("upload-main");
     setMessage(null);
     try {
-      const [hash, url] = await Promise.all([generateImageHash(file), uploadFile(file)]);
+      const normalized = await normalizeImageFile(file);
+      if (mainPreviewUrl) URL.revokeObjectURL(mainPreviewUrl);
+      setMainPreviewUrl(URL.createObjectURL(normalized));
+      const [hash, url] = await Promise.all([
+        generateImageHash(normalized),
+        uploadFile(normalized),
+      ]);
       setImageHash(hash);
       setMainImageUrl(url);
     } catch (error) {
@@ -105,11 +130,17 @@ export function ItemForm({ categories, item }: ItemFormProps) {
     try {
       const uploaded: ItemImageInput[] = [];
       for (const file of Array.from(fileList)) {
-        const [hash, url] = await Promise.all([generateImageHash(file), uploadFile(file)]);
+        const normalized = await normalizeImageFile(file);
+        const previewUrl = URL.createObjectURL(normalized);
+        const [hash, url] = await Promise.all([
+          generateImageHash(normalized),
+          uploadFile(normalized),
+        ]);
         uploaded.push({
           imageUrl: url,
           imageHash: hash,
           sortOrder: images.length + uploaded.length,
+          previewUrl,
         });
       }
       setImages((current) => [...current, ...uploaded]);
@@ -120,7 +151,7 @@ export function ItemForm({ categories, item }: ItemFormProps) {
     }
   }
 
-  function payload() {
+  function payload(pendingOverride = pendingDetails) {
     return {
       categoryId,
       name,
@@ -138,9 +169,17 @@ export function ItemForm({ categories, item }: ItemFormProps) {
       status,
       quantity: Number(quantity || 1),
       tags,
-      images,
+      images: images.map(({ imageUrl, imageHash, sortOrder }) => ({
+        imageUrl,
+        imageHash,
+        sortOrder,
+      })),
       isDuplicate: duplicateDecision === "duplicate-record",
       duplicateOfItemId: duplicateDecision === "duplicate-record" ? duplicateOfItemId : "",
+      pendingDetails: pendingOverride,
+      recognitionStatus: item?.recognitionStatus || "not_requested",
+      recognitionConfidence: item?.recognitionConfidence ?? null,
+      duplicateReviewStatus: item?.duplicateReviewStatus || "not_required",
     };
   }
 
@@ -214,15 +253,51 @@ export function ItemForm({ categories, item }: ItemFormProps) {
     }
   }
 
+  async function completeDetails() {
+    if (!item) return;
+    setBusy("complete");
+    setMessage(null);
+    try {
+      const response = await fetch(`/api/items/${item.id}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload(false)),
+      });
+      const result = (await response.json()) as { item?: ItemView; error?: string };
+      if (!response.ok || !result.item) throw new Error(result.error || "完成補資料失敗。");
+      setPendingDetails(false);
+      router.push(`/items/${item.id}`);
+      router.refresh();
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "完成補資料失敗。");
+    } finally {
+      setBusy(null);
+    }
+  }
+
   return (
     <form onSubmit={saveItem} className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_360px]">
       <div className="space-y-6">
+        {pendingDetails ? (
+          <section className="rounded-[8px] border border-amber-300 bg-amber-50 p-5">
+            <h2 className="font-semibold text-amber-950">待補資料收藏品</h2>
+            <p className="mt-1 text-sm leading-6 text-amber-900">
+              請檢查 AI 辨識內容並補上購買資料；確認完成後按下「完成補資料」。
+            </p>
+          </section>
+        ) : null}
         <section className="rounded-[8px] border border-stone-200 bg-white p-5 shadow-sm">
           <h2 className="text-lg font-semibold text-stone-950">1. 上傳照片</h2>
           <div className="mt-4 grid gap-4 sm:grid-cols-[240px_1fr]">
             <label className="group relative flex aspect-[4/3] cursor-pointer items-center justify-center overflow-hidden rounded-[8px] border border-dashed border-stone-300 bg-stone-50">
-              {mainImageUrl ? (
-                <Image src={mainImageUrl} alt={name || "主照片"} fill className="object-cover" />
+              {mainPreviewUrl || mainImageUrl ? (
+                <Image
+                  src={mainPreviewUrl || mainImageUrl}
+                  alt={name || "主照片"}
+                  fill
+                  unoptimized={Boolean(mainPreviewUrl)}
+                  className="object-cover"
+                />
               ) : (
                 <span className="flex flex-col items-center gap-2 text-sm text-stone-500">
                   <Camera className="h-7 w-7" />
@@ -254,10 +329,22 @@ export function ItemForm({ categories, item }: ItemFormProps) {
                     key={`${image.imageUrl}-${index}`}
                     className="group relative aspect-square overflow-hidden rounded-[8px] bg-stone-100"
                   >
-                    <Image src={image.imageUrl} alt={`附圖 ${index + 1}`} fill className="object-cover" />
+                    <Image
+                      src={image.previewUrl || image.imageUrl}
+                      alt={`附圖 ${index + 1}`}
+                      fill
+                      unoptimized={Boolean(image.previewUrl)}
+                      className="object-cover"
+                    />
                     <button
                       type="button"
-                      onClick={() => setImages((current) => current.filter((_, i) => i !== index))}
+                      onClick={() =>
+                        setImages((current) => {
+                          const removed = current[index];
+                          if (removed?.previewUrl) URL.revokeObjectURL(removed.previewUrl);
+                          return current.filter((_, i) => i !== index);
+                        })
+                      }
                       className="absolute right-1 top-1 rounded-full bg-white/90 p-1 text-stone-700 opacity-0 transition group-hover:opacity-100"
                       aria-label="刪除附圖"
                     >
@@ -381,6 +468,17 @@ export function ItemForm({ categories, item }: ItemFormProps) {
             {busy === "save" ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
             儲存收藏
           </button>
+          {item && pendingDetails ? (
+            <button
+              type="button"
+              onClick={completeDetails}
+              disabled={busy !== null || !categoryId || !name}
+              className="mt-3 inline-flex h-11 w-full items-center justify-center gap-2 rounded-[8px] border border-emerald-300 bg-emerald-50 px-4 text-sm font-medium text-emerald-800 disabled:opacity-50"
+            >
+              {busy === "complete" ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCircle2 className="h-4 w-4" />}
+              完成補資料
+            </button>
+          ) : null}
           {item ? (
             <button
               type="button"

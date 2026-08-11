@@ -40,6 +40,14 @@ export const itemSchema = z.object({
   quantity: z.coerce.number().int().min(1).default(1),
   isDuplicate: z.coerce.boolean().default(false),
   duplicateOfItemId: optionalText,
+  pendingDetails: z.coerce.boolean().default(false),
+  recognitionStatus: z
+    .enum(["not_requested", "recognized", "failed"])
+    .default("not_requested"),
+  recognitionConfidence: z.coerce.number().min(0).max(1).optional().nullable(),
+  duplicateReviewStatus: z
+    .enum(["not_required", "pending", "separate", "linked"])
+    .default("not_required"),
   tags: z.array(z.string().trim().min(1)).default([]),
   images: z
     .array(

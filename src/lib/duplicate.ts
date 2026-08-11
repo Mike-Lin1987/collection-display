@@ -1,5 +1,10 @@
 import { calculateHashDistance } from "./imageHash";
-import { getItemsByCategory, searchItems, type ItemView } from "./items";
+import {
+  getItemsAwaitingDuplicateReview,
+  getItemsByCategory,
+  searchItems,
+  type ItemView,
+} from "./items";
 import { calculateFieldMatchScore, calculateTextSimilarity } from "./textSimilarity";
 import { duplicateCheckSchema, type DuplicateCheckInput } from "./validation";
 
@@ -83,4 +88,27 @@ export async function checkDuplicateItem(input: unknown) {
     .filter((candidate) => candidate.score >= 30)
     .sort((a, b) => b.score - a.score)
     .slice(0, 8);
+}
+
+export async function getDuplicateReviewGroups() {
+  const newItems = await getItemsAwaitingDuplicateReview();
+  return Promise.all(
+    newItems.map(async (newItem) => ({
+      newItem,
+      candidates: (
+        await checkDuplicateItem({
+          inputName: newItem.name,
+          categoryId: newItem.categoryId,
+          brand: newItem.brand,
+          series: newItem.series,
+          modelNo: newItem.modelNo,
+          year: newItem.year,
+          imageHash: newItem.imageHash,
+          tags: newItem.tags,
+        })
+      )
+        .filter((candidate) => candidate.item.id !== newItem.id)
+        .slice(0, 3),
+    })),
+  );
 }

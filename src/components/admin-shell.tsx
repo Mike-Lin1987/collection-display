@@ -1,7 +1,10 @@
 import Link from "next/link";
-import { Box, Folder, Settings } from "lucide-react";
+import { Box, ClipboardList, CopyCheck, Folder, ScanSearch, Settings } from "lucide-react";
 
 const links = [
+  { href: "/admin/intake", label: "手機相片辨識", icon: ScanSearch },
+  { href: "/admin/pending", label: "待補資料", icon: ClipboardList },
+  { href: "/admin/duplicates", label: "重複確認", icon: CopyCheck },
   { href: "/admin/items/new", label: "新增收藏品", icon: Box },
   { href: "/admin/categories", label: "分類管理", icon: Folder },
   { href: "/admin/settings", label: "常用設定", icon: Settings },

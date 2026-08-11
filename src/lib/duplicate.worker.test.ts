@@ -1,6 +1,6 @@
 import { env } from "cloudflare:workers";
 import { beforeEach, describe, expect, it } from "vitest";
-import { checkDuplicateItem } from "./duplicate";
+import { checkDuplicateItem, getDuplicateReviewGroups } from "./duplicate";
 
 describe("Possible Match", () => {
   beforeEach(async () => {
@@ -59,6 +59,38 @@ describe("Possible Match", () => {
         "型號 / 商品碼相同",
         "年份相同",
       ]),
+    });
+  });
+
+  it("groups each pending new upload beside its Possible Matches", async () => {
+    await env.DB.prepare(
+      "INSERT INTO items (id, category_id, name, brand, series, model_no, year, image_hash, currency, status, quantity, is_duplicate, pending_details, recognition_status, duplicate_review_status, search_text) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+    )
+      .bind(
+        "item-new",
+        "category-1",
+        "皮卡丘娃娃",
+        "Pokemon Center",
+        "Sitting Cuties",
+        "PK-001",
+        2024,
+        "1".repeat(64),
+        "TWD",
+        "收藏中",
+        1,
+        0,
+        1,
+        "recognized",
+        "pending",
+        "皮卡丘娃娃 pokemon center sitting cuties pk-001 2024",
+      )
+      .run();
+
+    const groups = await getDuplicateReviewGroups();
+    expect(groups).toHaveLength(1);
+    expect(groups[0]).toMatchObject({
+      newItem: { id: "item-new" },
+      candidates: [{ item: { id: "item-1" } }],
     });
   });
 });
