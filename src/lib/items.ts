@@ -290,6 +290,7 @@ function itemBindings(data: ItemInput, tags: string[]) {
     recognitionStatus: data.recognitionStatus,
     recognitionConfidence: data.recognitionConfidence ?? null,
     duplicateReviewStatus: data.duplicateReviewStatus,
+    intakeKey: data.intakeKey || null,
     searchText: buildSearchText({
       name: data.name,
       brand: data.brand,
@@ -358,8 +359,8 @@ export async function createItem(input: unknown) {
           id, category_id, name, brand, series, model_no, year, description,
           main_image_key, image_hash, purchase_date, purchase_location, price,
           currency, status, quantity, is_duplicate, duplicate_of_item_id, pending_details,
-          recognition_status, recognition_confidence, duplicate_review_status, search_text
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          recognition_status, recognition_confidence, duplicate_review_status, intake_key, search_text
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .bind(
         id,
@@ -384,6 +385,7 @@ export async function createItem(input: unknown) {
         values.recognitionStatus,
         values.recognitionConfidence,
         values.duplicateReviewStatus,
+        values.intakeKey,
         values.searchText,
       ),
     ...relationStatements(id, data, tags),
@@ -392,6 +394,14 @@ export async function createItem(input: unknown) {
   const item = await getItemById(id);
   if (!item) throw new Error("收藏建立後無法讀取。");
   return item;
+}
+
+export async function getItemByIntakeKey(intakeKey: string) {
+  const item = await getDb()
+    .prepare(`${itemSelect} WHERE items.intake_key = ? LIMIT 1`)
+    .bind(intakeKey)
+    .first<ItemRecord>();
+  return item ? hydrateItem(item) : null;
 }
 
 export async function updateItem(id: string, input: unknown) {

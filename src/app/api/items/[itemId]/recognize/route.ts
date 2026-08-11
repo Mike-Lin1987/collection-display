@@ -4,7 +4,7 @@ import { checkDuplicateItem } from "@/lib/duplicate";
 import { getItemById, updateItem } from "@/lib/items";
 import { imageKeyFromUrl } from "@/lib/imageUrl";
 import { hasValidManagementSession } from "@/lib/managementSession";
-import { recognizeCollectionItem } from "@/lib/recognition";
+import { confirmedRecognitionValues, recognizeCollectionItem } from "@/lib/recognition";
 
 type Params = Promise<{ itemId: string }>;
 
@@ -31,6 +31,9 @@ export async function POST(request: Request, segmentData: { params: Params }) {
   }
 
   const controller = new AbortController();
+  const abortFromRequest = () => controller.abort();
+  if (request.signal.aborted) controller.abort();
+  else request.signal.addEventListener("abort", abortFromRequest, { once: true });
   const timeout = setTimeout(() => controller.abort(), 30_000);
   try {
     const image = new File([await object.blob()], "collection-photo.jpg", {
@@ -41,21 +44,23 @@ export async function POST(request: Request, segmentData: { params: Params }) {
       baseUrl: env.OPENAI_BASE_URL,
       signal: controller.signal,
     });
+    const confirmed = confirmedRecognitionValues(recognition);
     const candidates = (
       await checkDuplicateItem({
-        inputName: recognition.name,
+        inputName: confirmed.name || undefined,
         categoryId: current.categoryId,
-        brand: recognition.brand,
-        series: recognition.series,
-        modelNo: recognition.modelNo,
-        year: recognition.year,
+        brand: confirmed.brand,
+        series: confirmed.series,
+        modelNo: confirmed.modelNo,
+        year: confirmed.year,
         imageHash: current.imageHash,
-        tags: recognition.tags,
+        tags: confirmed.tags,
       })
     ).filter((candidate) => candidate.item.id !== itemId);
     const item = await updateItem(itemId, {
       ...current,
-      ...recognition,
+      ...confirmed,
+      name: confirmed.name || current.name,
       pendingDetails: true,
       recognitionStatus: "recognized",
       recognitionConfidence: recognition.confidence,
@@ -73,5 +78,6 @@ export async function POST(request: Request, segmentData: { params: Params }) {
     return NextResponse.json({ error: message }, { status: 502 });
   } finally {
     clearTimeout(timeout);
+    request.signal.removeEventListener("abort", abortFromRequest);
   }
 }

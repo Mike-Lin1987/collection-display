@@ -2,7 +2,7 @@ import { env } from "cloudflare:workers";
 import { NextResponse } from "next/server";
 import { checkDuplicateItem } from "@/lib/duplicate";
 import { hasValidManagementSession } from "@/lib/managementSession";
-import { recognizeCollectionItem } from "@/lib/recognition";
+import { confirmedRecognitionValues, recognizeCollectionItem } from "@/lib/recognition";
 
 const MAX_NORMALIZED_IMAGE_BYTES = 10 * 1024 * 1024;
 const ACCEPTED_IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/webp", "image/gif"]);
@@ -35,6 +35,9 @@ export async function POST(request: Request) {
     }
 
     const controller = new AbortController();
+    const abortFromRequest = () => controller.abort();
+    if (request.signal.aborted) controller.abort();
+    else request.signal.addEventListener("abort", abortFromRequest, { once: true });
     const timeout = setTimeout(() => controller.abort(), 30_000);
     try {
       const recognition = await recognizeCollectionItem(file, {
@@ -42,27 +45,34 @@ export async function POST(request: Request) {
         baseUrl: env.OPENAI_BASE_URL,
         signal: controller.signal,
       });
+      const confirmed = confirmedRecognitionValues(recognition);
+      const safeRecognition = {
+        ...recognition,
+        ...confirmed,
+        name: confirmed.name || "無法確定的收藏品",
+      };
       const candidates = (
         await checkDuplicateItem({
-          inputName: recognition.name,
+          inputName: confirmed.name || undefined,
           categoryId: typeof categoryId === "string" && categoryId ? categoryId : undefined,
-          brand: recognition.brand,
-          series: recognition.series,
-          modelNo: recognition.modelNo,
-          year: recognition.year,
+          brand: confirmed.brand,
+          series: confirmed.series,
+          modelNo: confirmed.modelNo,
+          year: confirmed.year,
           imageHash,
-          tags: recognition.tags,
+          tags: confirmed.tags,
         })
       ).slice(0, 3);
 
       return NextResponse.json({
-        recognition,
+        recognition: safeRecognition,
         candidates,
         conclusion:
           candidates[0]?.score >= 70 ? "可能已經擁有" : "尚未找到明顯相符收藏",
       });
     } finally {
       clearTimeout(timeout);
+      request.signal.removeEventListener("abort", abortFromRequest);
     }
   } catch (error) {
     const message =

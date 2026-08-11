@@ -2,7 +2,7 @@
 
 個人收藏品展示與管理網站，使用 React、TypeScript、Tailwind CSS、Next.js App Router 相容路由與 Vinext，部署於 GPT Sites。結構化資料存放在 Sites D1，圖片存放在 Sites R2。
 
-本專案不使用 Firebase，也不再依賴 Supabase、Prisma、Vercel Blob、Vercel 部署或外部 OpenAI API。
+本專案不使用 Firebase，也不再依賴 Supabase、Prisma、Vercel Blob 或 Vercel 部署。手機批量新增與「辨識是否已經擁有」會透過受管理密碼保護的伺服器端 OpenAI API；API key 不會送到瀏覽器。
 
 正式網站：https://mike-lin-collection-museum.mike-lin1987.chatgpt.site
 
@@ -12,7 +12,9 @@
 
 - 公開收藏館：訪客不需登入即可瀏覽首頁、分類、收藏卡片與詳細頁。
 - 搜尋與篩選：可依關鍵字、標籤、年份與收藏狀態篩選。
-- 公開收藏管理：任何訪客都可新增、編輯、刪除收藏品與上傳多張圖片。
+- 收藏管理：既有非 AI 管理功能維持原有存取方式；付費 AI 辨識工具另以管理密碼和裝置工作階段保護。
+- 手機 AI 辨識：可將最多 20 張照片放入一個既有分類，縮放為最長邊 2048px 的 JPEG，逐張辨識並保存為待補資料收藏。
+- 擁有確認：可直接開啟手機相機或從相簿選圖，比對最多 3 個可能已擁有的收藏；照片與結果不留存。
 - 分類與設定：可管理分類、常用標籤、品牌與收藏狀態。
 - Possible Match：依名稱、分類、品牌、系列、型號、年份及 64-bit 圖片 hash 提示可能相同的既有收藏，不會阻止新增。
 - 安全搬移：可重試匯入備份，圖片寫入 R2 前會驗證 SHA-256 校驗碼。
@@ -24,7 +26,7 @@
 - Database：GPT Sites D1
 - Image Storage：GPT Sites R2
 - Schema：Drizzle ORM schema 與 SQL migrations
-- Access：公開瀏覽與公開完整管理，不要求登入
+- Access：公開瀏覽；AI 辨識需管理密碼建立的安全裝置工作階段
 - Validation：Zod
 - Tests：Vitest + Cloudflare Workers test pool
 
@@ -53,9 +55,9 @@ npm run dev
 npm run db:generate
 ```
 
-## 公開管理
+## 管理與 AI 存取
 
-依收藏擁有者明確選擇，本版本不要求登入。任何取得網站網址的人都能進入管理頁、呼叫寫入 API、上傳圖片，以及新增、修改或刪除收藏資料。這也代表網站可能遭未授權修改、刪除或儲存空間濫用；如需限制存取，應在後續版本重新啟用 Sites 身分驗證。
+公開收藏館不要求登入。付費的批量辨識、單張擁有確認及重新辨識端點，必須先用管理密碼建立 HttpOnly、Secure、SameSite 裝置工作階段；登入失敗會在 Worker 邊界限流。`OPENAI_API_KEY`、`AI_MANAGEMENT_PASSWORD` 與 `AI_SESSION_SECRET` 僅能設定在伺服器端環境，不得提交到 Git。
 
 ## 圖片上傳
 

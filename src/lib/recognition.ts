@@ -20,6 +20,20 @@ export const recognitionResultSchema = z.object({
 
 export type RecognitionResult = z.infer<typeof recognitionResultSchema>;
 
+export function confirmedRecognitionValues(result: RecognitionResult) {
+  const uncertain = new Set(result.uncertainFields);
+  return {
+    ...result,
+    name: uncertain.has("name") ? null : result.name,
+    brand: uncertain.has("brand") ? null : result.brand,
+    series: uncertain.has("series") ? null : result.series,
+    modelNo: uncertain.has("modelNo") ? null : result.modelNo,
+    year: uncertain.has("year") ? null : result.year,
+    description: uncertain.has("description") ? null : result.description || null,
+    tags: uncertain.has("tags") ? [] : result.tags,
+  };
+}
+
 const recognitionJsonSchema = {
   type: "object",
   additionalProperties: false,

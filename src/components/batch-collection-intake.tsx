@@ -9,7 +9,15 @@ import { generateImageHash } from "@/lib/imageHash";
 import { normalizeImageFile } from "@/lib/imageNormalization";
 
 type CategoryOption = { id: string; name: string };
-type PhotoState = "queued" | "resizing" | "processing" | "saved" | "saved-needs-recognition" | "failed";
+type PhotoState =
+  | "queued"
+  | "resizing"
+  | "recognizing"
+  | "uploading"
+  | "saving"
+  | "saved"
+  | "saved-needs-recognition"
+  | "failed";
 
 type BatchPhoto = {
   id: string;
@@ -26,10 +34,23 @@ type BatchPhoto = {
   candidates?: DuplicateCandidate[];
 };
 
+type IntakePayload = {
+  item?: BatchPhoto["item"];
+  candidates?: DuplicateCandidate[];
+  recognitionError?: string | null;
+  error?: string;
+};
+
+type IntakeEvent =
+  | { type: "recognizing" | "uploading" | "saving" }
+  | { type: "result"; status: number; payload: IntakePayload | null };
+
 const stateLabels: Record<PhotoState, string> = {
   queued: "等待處理",
   resizing: "正在縮圖",
-  processing: "上傳、辨識與儲存中",
+  recognizing: "正在辨識",
+  uploading: "正在上傳",
+  saving: "正在儲存",
   saved: "已儲存",
   "saved-needs-recognition": "已儲存，待重新辨識",
   failed: "處理失敗",
@@ -41,6 +62,7 @@ export function BatchCollectionIntake({ categories }: { categories: CategoryOpti
   const [running, setRunning] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const abortRef = useRef<AbortController | null>(null);
+  const mountedRef = useRef(true);
   const photosRef = useRef<BatchPhoto[]>([]);
 
   useEffect(() => {
@@ -49,12 +71,14 @@ export function BatchCollectionIntake({ categories }: { categories: CategoryOpti
 
   useEffect(() => {
     return () => {
+      mountedRef.current = false;
       abortRef.current?.abort();
       photosRef.current.forEach((photo) => URL.revokeObjectURL(photo.previewUrl));
     };
   }, []);
 
   function updatePhoto(id: string, patch: Partial<BatchPhoto>) {
+    if (!mountedRef.current) return;
     setPhotos((current) => current.map((photo) => (photo.id === id ? { ...photo, ...patch } : photo)));
   }
 
@@ -85,35 +109,64 @@ export function BatchCollectionIntake({ categories }: { categories: CategoryOpti
   }
 
   async function processPhoto(photo: BatchPhoto, sequence: number) {
+    const controller = new AbortController();
+    abortRef.current = controller;
     updatePhoto(photo.id, { state: "resizing", error: undefined });
     try {
       const normalized = await normalizeImageFile(photo.file);
+      if (controller.signal.aborted) return;
       const imageHash = await generateImageHash(normalized);
-      updatePhoto(photo.id, { state: "processing" });
+      if (controller.signal.aborted) return;
+      updatePhoto(photo.id, { state: "recognizing" });
       const formData = new FormData();
       formData.set("file", normalized);
       formData.set("categoryId", categoryId);
       formData.set("imageHash", imageHash);
       formData.set("sequence", String(sequence));
-      const controller = new AbortController();
-      abortRef.current = controller;
+      formData.set("idempotencyKey", photo.id);
       const response = await fetch("/api/collection-intake", {
         method: "POST",
+        headers: { accept: "application/x-ndjson" },
         body: formData,
         signal: controller.signal,
       });
-      const payload = (await response.json()) as {
+      if (!response.body) throw new Error("伺服器沒有傳回處理進度。");
+      const reader = response.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = "";
+      let result: Extract<IntakeEvent, { type: "result" }> | null = null;
+      while (true) {
+        const chunk = await reader.read();
+        buffer += decoder.decode(chunk.value || new Uint8Array(), { stream: !chunk.done });
+        const lines = buffer.split("\n");
+        buffer = lines.pop() || "";
+        for (const line of lines) {
+          if (!line) continue;
+          const event = JSON.parse(line) as IntakeEvent;
+          if (event.type === "recognizing" || event.type === "uploading" || event.type === "saving") {
+            updatePhoto(photo.id, { state: event.type });
+          } else if (event.type === "result") {
+            result = event;
+          }
+        }
+        if (chunk.done) break;
+      }
+      const payload = result?.payload || null;
+      if (!result || result.status < 200 || result.status >= 300 || !payload?.item) {
+        throw new Error(payload?.error || "收藏品儲存失敗。");
+      }
+      /* The result event is sent only after the item has committed. */
+      const savedPayload = payload as {
         item?: BatchPhoto["item"];
         candidates?: DuplicateCandidate[];
         recognitionError?: string | null;
         error?: string;
       };
-      if (!response.ok || !payload.item) throw new Error(payload.error || "收藏品儲存失敗。");
       updatePhoto(photo.id, {
-        state: payload.item.recognitionStatus === "failed" ? "saved-needs-recognition" : "saved",
-        item: payload.item,
-        candidates: payload.candidates || [],
-        error: payload.recognitionError || undefined,
+        state: savedPayload.item!.recognitionStatus === "failed" ? "saved-needs-recognition" : "saved",
+        item: savedPayload.item,
+        candidates: savedPayload.candidates || [],
+        error: savedPayload.recognitionError || undefined,
       });
     } catch (reason) {
       if (reason instanceof Error && reason.name === "AbortError") return;
@@ -135,9 +188,11 @@ export function BatchCollectionIntake({ categories }: { categories: CategoryOpti
     setMessage(null);
     const current = photos.filter((photo) => photo.state === "queued" || photo.state === "failed");
     for (const [index, photo] of current.entries()) {
+      if (!mountedRef.current) break;
       await processPhoto(photo, photos.indexOf(photo) + 1 || index + 1);
+      if (!mountedRef.current) break;
     }
-    setRunning(false);
+    if (mountedRef.current) setRunning(false);
   }
 
   async function retry(photo: BatchPhoto) {
@@ -149,7 +204,7 @@ export function BatchCollectionIntake({ categories }: { categories: CategoryOpti
   async function retryRecognition(photo: BatchPhoto) {
     if (!photo.item) return;
     setRunning(true);
-    updatePhoto(photo.id, { state: "processing", error: undefined });
+    updatePhoto(photo.id, { state: "recognizing", error: undefined });
     try {
       const response = await fetch(`/api/items/${photo.item.id}/recognize`, { method: "POST" });
       const payload = (await response.json()) as {
@@ -250,7 +305,7 @@ export function BatchCollectionIntake({ categories }: { categories: CategoryOpti
                         <p className="mt-1 flex items-center gap-1 text-sm text-stone-500">
                           {photo.state === "saved" ? <CheckCircle2 className="h-4 w-4 text-emerald-600" /> : null}
                           {photo.state === "failed" || photo.state === "saved-needs-recognition" ? <TriangleAlert className="h-4 w-4 text-amber-600" /> : null}
-                          {photo.state === "resizing" || photo.state === "processing" ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
+                          {photo.state === "resizing" || photo.state === "recognizing" || photo.state === "uploading" || photo.state === "saving" ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
                           {stateLabels[photo.state]}
                         </p>
                       </div>

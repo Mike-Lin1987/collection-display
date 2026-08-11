@@ -7,6 +7,12 @@ import {
   hasValidManagementSession,
   passwordsMatch,
 } from "@/lib/managementSession";
+import {
+  clearLoginFailures,
+  loginIdentifier,
+  loginRetryAfter,
+  recordLoginFailure,
+} from "@/lib/loginRateLimit";
 
 export async function GET(request: Request) {
   const authenticated = Boolean(
@@ -24,6 +30,15 @@ export async function POST(request: Request) {
     );
   }
 
+  const identifier = loginIdentifier(request);
+  const retryAfter = await loginRetryAfter(identifier);
+  if (retryAfter) {
+    return NextResponse.json(
+      { error: "登入嘗試次數過多，請稍後再試。" },
+      { status: 429, headers: { "retry-after": String(retryAfter) } },
+    );
+  }
+
   const input = await request.json().catch(() => null);
   const password =
     input && typeof input === "object" && "password" in input && typeof input.password === "string"
@@ -31,8 +46,11 @@ export async function POST(request: Request) {
       : "";
 
   if (!(await passwordsMatch(password, env.AI_MANAGEMENT_PASSWORD))) {
+    await recordLoginFailure(identifier);
     return NextResponse.json({ error: "管理密碼不正確。" }, { status: 401 });
   }
+
+  await clearLoginFailures(identifier);
 
   const response = NextResponse.json({ authenticated: true });
   response.cookies.set(

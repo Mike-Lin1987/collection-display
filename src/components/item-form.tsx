@@ -108,12 +108,11 @@ export function ItemForm({ categories, item }: ItemFormProps) {
     setMessage(null);
     try {
       const normalized = await normalizeImageFile(file);
+      const hash = await generateImageHash(normalized);
+      const url = await uploadFile(normalized);
+      const nextPreviewUrl = URL.createObjectURL(normalized);
       if (mainPreviewUrl) URL.revokeObjectURL(mainPreviewUrl);
-      setMainPreviewUrl(URL.createObjectURL(normalized));
-      const [hash, url] = await Promise.all([
-        generateImageHash(normalized),
-        uploadFile(normalized),
-      ]);
+      setMainPreviewUrl(nextPreviewUrl);
       setImageHash(hash);
       setMainImageUrl(url);
     } catch (error) {
@@ -131,11 +130,9 @@ export function ItemForm({ categories, item }: ItemFormProps) {
       const uploaded: ItemImageInput[] = [];
       for (const file of Array.from(fileList)) {
         const normalized = await normalizeImageFile(file);
+        const hash = await generateImageHash(normalized);
+        const url = await uploadFile(normalized);
         const previewUrl = URL.createObjectURL(normalized);
-        const [hash, url] = await Promise.all([
-          generateImageHash(normalized),
-          uploadFile(normalized),
-        ]);
         uploaded.push({
           imageUrl: url,
           imageHash: hash,

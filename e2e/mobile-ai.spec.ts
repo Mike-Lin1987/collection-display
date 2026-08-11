@@ -23,8 +23,9 @@ test("owner can check ownership and save a bounded mobile batch", async ({ page 
   await page.getByRole("button", { name: "登入" }).click();
 
   await expect(page.getByRole("heading", { name: "辨識是否已經擁有" })).toBeVisible();
-  const cameraInput = page.locator('#ownership-check input[type="file"]');
+  const cameraInput = page.locator('#ownership-check input[type="file"][capture="environment"]');
   await expect(cameraInput).toHaveAttribute("capture", "environment");
+  await expect(page.getByLabel("從相簿選擇照片")).toBeVisible();
   await cameraInput.setInputFiles(testPhoto(1));
   await expect(page.getByText("可能已經擁有")).toBeVisible();
   await expect(page.getByText("測試收藏品", { exact: false }).first()).toBeVisible();

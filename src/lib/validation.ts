@@ -48,6 +48,7 @@ export const itemSchema = z.object({
   duplicateReviewStatus: z
     .enum(["not_required", "pending", "separate", "linked"])
     .default("not_required"),
+  intakeKey: z.string().trim().min(16).max(120).optional().nullable(),
   tags: z.array(z.string().trim().min(1)).default([]),
   images: z
     .array(
