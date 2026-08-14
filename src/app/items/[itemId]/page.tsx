@@ -42,7 +42,14 @@ export default async function ItemDetailPage({ params }: { params: Params }) {
           <div className="space-y-4">
             <div className="relative aspect-[4/3] overflow-hidden rounded-[8px] border border-stone-200 bg-white shadow-sm">
               {item.mainImageUrl ? (
-                <Image src={item.mainImageUrl} alt={item.name} fill priority className="object-cover" />
+                <Image
+                  src={item.mainImageUrl}
+                  alt={item.name}
+                  fill
+                  preload
+                  sizes="(min-width: 1024px) 65vw, 100vw"
+                  className="object-contain"
+                />
               ) : null}
             </div>
             {item.images.length ? (
@@ -52,7 +59,13 @@ export default async function ItemDetailPage({ params }: { params: Params }) {
                     key={image.id}
                     className="relative aspect-square overflow-hidden rounded-[8px] border border-stone-200 bg-white"
                   >
-                    <Image src={image.imageUrl} alt={item.name} fill className="object-cover" />
+                    <Image
+                      src={image.imageUrl}
+                      alt={item.name}
+                      fill
+                      sizes="(min-width: 640px) 20vw, 33vw"
+                      className="object-contain"
+                    />
                   </div>
                 ))}
               </div>

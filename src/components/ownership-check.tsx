@@ -100,7 +100,14 @@ export function OwnershipCheck() {
         <div>
           <label className="relative flex aspect-[4/3] cursor-pointer items-center justify-center overflow-hidden rounded-[10px] border border-dashed border-stone-300 bg-stone-50">
             {previewUrl ? (
-              <Image src={previewUrl} alt="本次辨識照片" fill unoptimized className="object-cover" />
+              <Image
+                src={previewUrl}
+                alt="本次辨識照片"
+                fill
+                unoptimized
+                sizes="(min-width: 1024px) 260px, 100vw"
+                className="object-contain"
+              />
             ) : (
               <span className="flex flex-col items-center gap-2 px-4 text-center text-sm text-stone-600">
                 <Camera className="h-7 w-7" />

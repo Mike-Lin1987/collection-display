@@ -293,7 +293,8 @@ export function ItemForm({ categories, item }: ItemFormProps) {
                   alt={name || "主照片"}
                   fill
                   unoptimized={Boolean(mainPreviewUrl)}
-                  className="object-cover"
+                  sizes="(min-width: 1024px) 50vw, 100vw"
+                  className="object-contain"
                 />
               ) : (
                 <span className="flex flex-col items-center gap-2 text-sm text-stone-500">
@@ -331,7 +332,8 @@ export function ItemForm({ categories, item }: ItemFormProps) {
                       alt={`附圖 ${index + 1}`}
                       fill
                       unoptimized={Boolean(image.previewUrl)}
-                      className="object-cover"
+                      sizes="(min-width: 640px) 25vw, 50vw"
+                      className="object-contain"
                     />
                     <button
                       type="button"

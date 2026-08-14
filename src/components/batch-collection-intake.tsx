@@ -296,7 +296,14 @@ export function BatchCollectionIntake({ categories }: { categories: CategoryOpti
               <article key={photo.id} className="rounded-[10px] border border-stone-200 p-3">
                 <div className="flex gap-3">
                   <div className="relative h-24 w-24 shrink-0 overflow-hidden rounded-[8px] bg-stone-100">
-                    <Image src={photo.previewUrl} alt={photo.item?.name || photo.file.name} fill unoptimized className="object-cover" />
+                    <Image
+                      src={photo.previewUrl}
+                      alt={photo.item?.name || photo.file.name}
+                      fill
+                      unoptimized
+                      sizes="96px"
+                      className="object-contain"
+                    />
                   </div>
                   <div className="min-w-0 flex-1">
                     <div className="flex items-start justify-between gap-3">

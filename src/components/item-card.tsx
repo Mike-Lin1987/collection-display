@@ -16,7 +16,7 @@ export function ItemCard({ item }: { item: ItemView }) {
             alt={item.name}
             fill
             sizes="(min-width: 1280px) 25vw, (min-width: 768px) 33vw, 100vw"
-            className="object-cover transition duration-300 group-hover:scale-105"
+            className="object-contain"
           />
         ) : (
           <div className="flex h-full items-center justify-center text-stone-400">無照片</div>
