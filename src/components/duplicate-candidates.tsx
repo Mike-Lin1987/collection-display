@@ -39,7 +39,7 @@ export function DuplicateCandidates({
                   alt={candidate.item.name}
                   fill
                   sizes="80px"
-                  className="object-cover"
+                  className="object-contain"
                 />
               ) : null}
             </div>

@@ -69,7 +69,7 @@ export function DuplicateReviewGroups({ initialGroups }: { initialGroups: Review
             <div className="rounded-[10px] border-2 border-amber-400 bg-white p-3">
               <div className="relative aspect-[4/3] overflow-hidden rounded-[8px] bg-stone-100">
                 {group.newItem.mainImageUrl ? (
-                  <Image src={group.newItem.mainImageUrl} alt={group.newItem.name} fill className="object-cover" />
+                  <Image src={group.newItem.mainImageUrl} alt={group.newItem.name} fill className="object-contain" />
                 ) : null}
               </div>
               <Link href={`/items/${group.newItem.id}`} className="mt-3 block font-medium text-stone-950 underline-offset-2 hover:underline">
@@ -82,7 +82,7 @@ export function DuplicateReviewGroups({ initialGroups }: { initialGroups: Review
                 <div key={candidate.item.id} className="rounded-[10px] border border-stone-200 bg-white p-3">
                   <div className="relative aspect-[4/3] overflow-hidden rounded-[8px] bg-stone-100">
                     {candidate.item.mainImageUrl ? (
-                      <Image src={candidate.item.mainImageUrl} alt={candidate.item.name} fill className="object-cover" />
+                      <Image src={candidate.item.mainImageUrl} alt={candidate.item.name} fill className="object-contain" />
                     ) : null}
                   </div>
                   <div className="mt-3 flex items-start justify-between gap-2">
