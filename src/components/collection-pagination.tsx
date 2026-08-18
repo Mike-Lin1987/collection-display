@@ -1,6 +1,7 @@
 "use client";
 
 import { ChevronLeft, ChevronRight } from "lucide-react";
+import { getVisiblePageNumbers } from "../lib/pagination";
 
 type CollectionPaginationProps = {
   currentPage: number;
@@ -23,7 +24,7 @@ export function CollectionPagination({
     return null;
   }
 
-  const pages = Array.from({ length: totalPages }, (_, index) => index + 1);
+  const pages = getVisiblePageNumbers(currentPage, totalPages);
 
   return (
     <nav
@@ -44,22 +45,32 @@ export function CollectionPagination({
           <ChevronLeft aria-hidden="true" className="h-4 w-4" />
           上一頁
         </button>
-        {pages.map((page) => (
-          <button
-            key={page}
-            type="button"
-            aria-current={page === currentPage ? "page" : undefined}
-            aria-label={`前往第 ${page} 頁`}
-            onClick={() => onPageChange(page)}
-            className={`h-10 min-w-10 rounded-[8px] border px-3 text-sm font-semibold transition ${
-              page === currentPage
-                ? "border-amber-700 bg-amber-700 text-white"
-                : "border-stone-300 bg-white text-stone-700 hover:border-amber-500 hover:text-amber-800"
-            }`}
-          >
-            {page}
-          </button>
-        ))}
+        {pages.map((page, index) =>
+          page === "ellipsis" ? (
+            <span
+              key={`ellipsis-${index}`}
+              aria-hidden="true"
+              className="flex h-10 min-w-6 items-center justify-center text-stone-400"
+            >
+              …
+            </span>
+          ) : (
+            <button
+              key={page}
+              type="button"
+              aria-current={page === currentPage ? "page" : undefined}
+              aria-label={`前往第 ${page} 頁`}
+              onClick={() => onPageChange(page)}
+              className={`h-10 min-w-10 rounded-[8px] border px-3 text-sm font-semibold transition ${
+                page === currentPage
+                  ? "border-amber-700 bg-amber-700 text-white"
+                  : "border-stone-300 bg-white text-stone-700 hover:border-amber-500 hover:text-amber-800"
+              }`}
+            >
+              {page}
+            </button>
+          ),
+        )}
         <button
           type="button"
           aria-label="下一頁"

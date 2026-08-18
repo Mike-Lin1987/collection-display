@@ -36,4 +36,24 @@ describe("CollectionPagination", () => {
 
     expect(markup).toBe("");
   });
+
+  it("renders a compact set of page links for long collections", () => {
+    const markup = renderToStaticMarkup(
+      <CollectionPagination
+        currentPage={10}
+        totalPages={20}
+        totalItems={200}
+        firstItemNumber={91}
+        lastItemNumber={100}
+        onPageChange={() => undefined}
+      />,
+    );
+
+    expect(markup).toContain('aria-label="前往第 1 頁"');
+    expect(markup).toContain('aria-label="前往第 9 頁"');
+    expect(markup).toContain('aria-label="前往第 10 頁"');
+    expect(markup).toContain('aria-label="前往第 11 頁"');
+    expect(markup).toContain('aria-label="前往第 20 頁"');
+    expect(markup).not.toContain('aria-label="前往第 8 頁"');
+  });
 });
