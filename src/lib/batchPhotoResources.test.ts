@@ -1,41 +1,37 @@
 import { describe, expect, it, vi } from "vitest";
-import { releaseBatchPhotoResources } from "./batchPhotoResources";
+import {
+  releaseTrackedBatchPhotoPreview,
+  releaseTrackedBatchPhotoResources,
+  trackBatchPhotoPreview,
+} from "./batchPhotoResources";
 
 describe("batch photo resource lifecycle", () => {
-  it("releases the local preview and original file after the item is saved", () => {
+  it("releases the tracked preview and original file after the item is saved", () => {
     const revokeObjectUrl = vi.fn();
     const file = new File(["photo"], "collection.jpg", { type: "image/jpeg" });
+    const files = new Map([["photo-1", file]]);
+    const previews = new Map([["photo-1", "blob:normalized-preview"]]);
 
-    const result = releaseBatchPhotoResources(
-      {
-        id: "photo-1",
-        file,
-        previewUrl: "blob:normalized-preview",
-        state: "saving",
-      },
-      revokeObjectUrl,
-    );
+    releaseTrackedBatchPhotoResources(files, previews, "photo-1", revokeObjectUrl);
 
-    expect(revokeObjectUrl).toHaveBeenCalledOnce();
     expect(revokeObjectUrl).toHaveBeenCalledWith("blob:normalized-preview");
-    expect(result).toEqual({
-      id: "photo-1",
-      file: undefined,
-      previewUrl: undefined,
-      state: "saving",
-    });
+    expect(files.has("photo-1")).toBe(false);
+    expect(previews.has("photo-1")).toBe(false);
   });
 
-  it("does not revoke a URL when a queued photo has no local preview", () => {
+  it("tracks preview URLs outside React state and revokes replaced or released URLs", () => {
     const revokeObjectUrl = vi.fn();
+    const previews = new Map<string, string>();
 
-    const result = releaseBatchPhotoResources(
-      { id: "photo-2", file: undefined, previewUrl: undefined },
-      revokeObjectUrl,
-    );
+    trackBatchPhotoPreview(previews, "photo-1", "blob:first", revokeObjectUrl);
+    trackBatchPhotoPreview(previews, "photo-1", "blob:second", revokeObjectUrl);
 
-    expect(revokeObjectUrl).not.toHaveBeenCalled();
-    expect(result.file).toBeUndefined();
-    expect(result.previewUrl).toBeUndefined();
+    expect(revokeObjectUrl).toHaveBeenCalledWith("blob:first");
+    expect(previews.get("photo-1")).toBe("blob:second");
+
+    releaseTrackedBatchPhotoPreview(previews, "photo-1", revokeObjectUrl);
+
+    expect(revokeObjectUrl).toHaveBeenCalledWith("blob:second");
+    expect(previews.has("photo-1")).toBe(false);
   });
 });

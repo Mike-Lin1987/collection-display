@@ -4,7 +4,13 @@ import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { Camera, CheckCircle2, Images, Loader2, RefreshCcw, TriangleAlert, X } from "lucide-react";
-import { releaseBatchPhotoPreview, releaseBatchPhotoResources } from "@/lib/batchPhotoResources";
+import {
+  clearBatchPhotoPreview,
+  releaseAllTrackedBatchPhotoPreviews,
+  releaseTrackedBatchPhotoPreview,
+  releaseTrackedBatchPhotoResources,
+  trackBatchPhotoPreview,
+} from "@/lib/batchPhotoResources";
 import type { DuplicateCandidate } from "@/lib/duplicate";
 import { generateImageHash } from "@/lib/imageHash";
 import { normalizeImageFile } from "@/lib/imageNormalization";
@@ -23,7 +29,7 @@ type PhotoState =
 
 type BatchPhoto = {
   id: string;
-  file?: File;
+  fileName: string;
   previewUrl?: string;
   state: PhotoState;
   error?: string;
@@ -65,19 +71,17 @@ export function BatchCollectionIntake({ categories }: { categories: CategoryOpti
   const [message, setMessage] = useState<string | null>(null);
   const abortRef = useRef<AbortController | null>(null);
   const mountedRef = useRef(true);
-  const photosRef = useRef<BatchPhoto[]>([]);
+  const photoFilesRef = useRef(new Map<string, File>());
+  const previewUrlsRef = useRef(new Map<string, string>());
 
   useEffect(() => {
-    photosRef.current = photos;
-  }, [photos]);
-
-  useEffect(() => {
+    const previewUrls = previewUrlsRef.current;
+    const photoFiles = photoFilesRef.current;
     return () => {
       mountedRef.current = false;
       abortRef.current?.abort();
-      photosRef.current.forEach((photo) => {
-        if (photo.previewUrl) URL.revokeObjectURL(photo.previewUrl);
-      });
+      releaseAllTrackedBatchPhotoPreviews(previewUrls);
+      photoFiles.clear();
     };
   }, []);
 
@@ -87,25 +91,29 @@ export function BatchCollectionIntake({ categories }: { categories: CategoryOpti
   }
 
   function replacePreview(id: string, previewUrl: string) {
-    if (!mountedRef.current) return;
+    if (!mountedRef.current) {
+      URL.revokeObjectURL(previewUrl);
+      return;
+    }
+    trackBatchPhotoPreview(previewUrlsRef.current, id, previewUrl);
     setPhotos((current) =>
-      current.map((photo) => {
-        if (photo.id !== id) return photo;
-        return { ...releaseBatchPhotoPreview(photo), previewUrl };
-      }),
+      current.map((photo) => (photo.id === id ? { ...photo, previewUrl } : photo)),
     );
   }
 
-  function finishPhoto(id: string, patch: Partial<BatchPhoto>, releaseFile: boolean) {
+  function finishSavedPhoto(id: string, patch: Partial<BatchPhoto>) {
     if (!mountedRef.current) return;
+    releaseTrackedBatchPhotoResources(photoFilesRef.current, previewUrlsRef.current, id);
     setPhotos((current) =>
-      current.map((photo) => {
-        if (photo.id !== id) return photo;
-        const released = releaseFile
-          ? releaseBatchPhotoResources(photo)
-          : releaseBatchPhotoPreview(photo);
-        return { ...released, ...patch };
-      }),
+      current.map((photo) => (photo.id === id ? { ...clearBatchPhotoPreview(photo), ...patch } : photo)),
+    );
+  }
+
+  function finishFailedPhoto(id: string, patch: Partial<BatchPhoto>) {
+    if (!mountedRef.current) return;
+    releaseTrackedBatchPhotoPreview(previewUrlsRef.current, id);
+    setPhotos((current) =>
+      current.map((photo) => (photo.id === id ? { ...clearBatchPhotoPreview(photo), ...patch } : photo)),
     );
   }
 
@@ -118,43 +126,41 @@ export function BatchCollectionIntake({ categories }: { categories: CategoryOpti
     } else {
       setMessage(null);
     }
-    const additions = selected.slice(0, Math.max(0, remaining)).map((file) => ({
-      id: crypto.randomUUID(),
-      file,
-      state: "queued" as const,
-    }));
+    const additions = selected.slice(0, Math.max(0, remaining)).map((file) => {
+      const id = crypto.randomUUID();
+      photoFilesRef.current.set(id, file);
+      return { id, fileName: file.name, state: "queued" as const };
+    });
     setPhotos((current) => [...current, ...additions]);
   }
 
   function removePhoto(id: string) {
-    setPhotos((current) => {
-      const target = current.find((photo) => photo.id === id);
-      if (target?.previewUrl) URL.revokeObjectURL(target.previewUrl);
-      return current.filter((photo) => photo.id !== id);
-    });
+    releaseTrackedBatchPhotoResources(photoFilesRef.current, previewUrlsRef.current, id);
+    setPhotos((current) => current.filter((photo) => photo.id !== id));
   }
 
-  async function processPhoto(photo: BatchPhoto, sequence: number) {
-    if (!photo.file) {
-      updatePhoto(photo.id, { state: "failed", error: "找不到原始照片，請移除後重新選擇。" });
+  async function processPhoto(photoId: string, sequence: number) {
+    const file = photoFilesRef.current.get(photoId);
+    if (!file) {
+      updatePhoto(photoId, { state: "failed", error: "找不到原始照片，請移除後重新選擇。" });
       return;
     }
     const controller = new AbortController();
     abortRef.current = controller;
-    updatePhoto(photo.id, { state: "resizing", error: undefined });
+    updatePhoto(photoId, { state: "resizing", error: undefined });
     try {
-      const normalized = await normalizeImageFile(photo.file);
+      const normalized = await normalizeImageFile(file);
       if (controller.signal.aborted) return;
-      replacePreview(photo.id, URL.createObjectURL(normalized));
+      replacePreview(photoId, URL.createObjectURL(normalized));
       const imageHash = await generateImageHash(normalized);
       if (controller.signal.aborted) return;
-      updatePhoto(photo.id, { state: "recognizing" });
+      updatePhoto(photoId, { state: "recognizing" });
       const formData = new FormData();
       formData.set("file", normalized);
       formData.set("categoryId", categoryId);
       formData.set("imageHash", imageHash);
       formData.set("sequence", String(sequence));
-      formData.set("idempotencyKey", photo.id);
+      formData.set("idempotencyKey", photoId);
       const response = await fetch("/api/collection-intake", {
         method: "POST",
         headers: { accept: "application/x-ndjson" },
@@ -175,7 +181,7 @@ export function BatchCollectionIntake({ categories }: { categories: CategoryOpti
           if (!line) continue;
           const event = JSON.parse(line) as IntakeEvent;
           if (event.type === "recognizing" || event.type === "uploading" || event.type === "saving") {
-            updatePhoto(photo.id, { state: event.type });
+            updatePhoto(photoId, { state: event.type });
           } else if (event.type === "result") {
             result = event;
           }
@@ -193,18 +199,18 @@ export function BatchCollectionIntake({ categories }: { categories: CategoryOpti
         recognitionError?: string | null;
         error?: string;
       };
-      finishPhoto(photo.id, {
+      finishSavedPhoto(photoId, {
         state: savedPayload.item!.recognitionStatus === "failed" ? "saved-needs-recognition" : "saved",
         item: savedPayload.item,
         candidates: savedPayload.candidates || [],
         error: savedPayload.recognitionError || undefined,
-      }, true);
+      });
     } catch (reason) {
       if (reason instanceof Error && reason.name === "AbortError") return;
-      finishPhoto(photo.id, {
+      finishFailedPhoto(photoId, {
         state: "failed",
         error: reason instanceof Error ? reason.message : "照片處理失敗。",
-      }, false);
+      });
     } finally {
       abortRef.current = null;
     }
@@ -217,10 +223,13 @@ export function BatchCollectionIntake({ categories }: { categories: CategoryOpti
     }
     setRunning(true);
     setMessage(null);
-    const current = photos.filter((photo) => photo.state === "queued" || photo.state === "failed");
-    for (const [index, photo] of current.entries()) {
+    const queue = photos
+      .map((photo, index) => ({ id: photo.id, sequence: index + 1, state: photo.state }))
+      .filter((photo) => photo.state === "queued" || photo.state === "failed");
+    for (const queuedPhoto of queue) {
       if (!mountedRef.current) break;
-      await processPhoto(photo, photos.indexOf(photo) + 1 || index + 1);
+      if (!photoFilesRef.current.has(queuedPhoto.id)) continue;
+      await processPhoto(queuedPhoto.id, queuedPhoto.sequence);
       if (!mountedRef.current) break;
     }
     if (mountedRef.current) setRunning(false);
@@ -228,7 +237,8 @@ export function BatchCollectionIntake({ categories }: { categories: CategoryOpti
 
   async function retry(photo: BatchPhoto) {
     setRunning(true);
-    await processPhoto(photo, photos.indexOf(photo) + 1);
+    const sequence = photos.findIndex((candidate) => candidate.id === photo.id) + 1;
+    await processPhoto(photo.id, Math.max(1, sequence));
     setRunning(false);
   }
 
@@ -330,7 +340,7 @@ export function BatchCollectionIntake({ categories }: { categories: CategoryOpti
                     {photo.item?.mainImageUrl || photo.previewUrl ? (
                       <Image
                         src={photo.item?.mainImageUrl || photo.previewUrl!}
-                        alt={photo.item?.name || photo.file?.name || "收藏品照片"}
+                        alt={photo.item?.name || photo.fileName}
                         fill
                         unoptimized={Boolean(photo.previewUrl && !photo.item?.mainImageUrl)}
                         sizes="96px"
@@ -347,7 +357,7 @@ export function BatchCollectionIntake({ categories }: { categories: CategoryOpti
                     <div className="flex items-start justify-between gap-3">
                       <div>
                         <p className="truncate font-medium text-stone-950">
-                          {photo.item?.name || photo.file?.name || "收藏品照片"}
+                          {photo.item?.name || photo.fileName}
                         </p>
                         <p className="mt-1 flex items-center gap-1 text-sm text-stone-500">
                           {photo.state === "saved" ? <CheckCircle2 className="h-4 w-4 text-emerald-600" /> : null}
