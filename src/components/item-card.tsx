@@ -1,6 +1,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { MapPin } from "lucide-react";
+import { containedImageStyle } from "../lib/imagePresentation";
 import type { ItemView } from "@/lib/items";
 
 export function ItemCard({ item }: { item: ItemView }) {
@@ -17,6 +18,7 @@ export function ItemCard({ item }: { item: ItemView }) {
             fill
             sizes="(min-width: 1280px) 25vw, (min-width: 768px) 33vw, 100vw"
             className="object-contain"
+            style={containedImageStyle}
           />
         ) : (
           <div className="flex h-full items-center justify-center text-stone-400">無照片</div>

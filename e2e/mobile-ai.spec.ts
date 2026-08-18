@@ -34,6 +34,7 @@ test("owner can check ownership and save a bounded mobile batch", async ({ page 
   await batchInput.setInputFiles(Array.from({ length: 21 }, (_, index) => testPhoto(index + 1)));
   await expect(page.getByText("已選 20/20 張")).toBeVisible();
   await expect(page.getByText("一次最多 20 張", { exact: false })).toBeVisible();
+  await expect(page.locator("#batch-intake article img")).toHaveCount(0);
 
   await page.reload();
   await expect(page.getByRole("heading", { name: "批量新增收藏" })).toBeVisible();

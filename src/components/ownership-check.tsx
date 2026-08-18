@@ -6,6 +6,7 @@ import { Camera, Images, Loader2, RotateCcw, SearchCheck } from "lucide-react";
 import type { DuplicateCandidate } from "@/lib/duplicate";
 import { generateImageHash } from "@/lib/imageHash";
 import { normalizeImageFile } from "@/lib/imageNormalization";
+import { containedImageStyle } from "../lib/imagePresentation";
 import type { RecognitionResult } from "@/lib/recognition";
 import { DuplicateCandidates } from "./duplicate-candidates";
 
@@ -107,6 +108,7 @@ export function OwnershipCheck() {
                 unoptimized
                 sizes="(min-width: 1024px) 260px, 100vw"
                 className="object-contain"
+                style={containedImageStyle}
               />
             ) : (
               <span className="flex flex-col items-center gap-2 px-4 text-center text-sm text-stone-600">

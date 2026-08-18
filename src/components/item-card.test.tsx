@@ -41,6 +41,8 @@ describe("ItemCard", () => {
     const markup = renderToStaticMarkup(<ItemCard item={portraitItem} />);
 
     expect(markup).toContain("object-contain");
+    expect(markup).toContain("object-fit:contain");
+    expect(markup).toContain("object-position:center");
     expect(markup).not.toContain("object-cover");
     expect(markup).not.toContain("group-hover:scale-105");
   });

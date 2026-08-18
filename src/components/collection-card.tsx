@@ -1,6 +1,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { ChevronRight } from "lucide-react";
+import { containedImageStyle } from "../lib/imagePresentation";
 
 type CollectionCardProps = {
   slug: string;
@@ -38,6 +39,7 @@ export function CollectionCard({
             fill
             sizes="(min-width: 1024px) 25vw, (min-width: 640px) 50vw, 100vw"
             className="object-contain"
+            style={containedImageStyle}
           />
         ) : (
           <div className="flex h-full items-center justify-center text-5xl text-stone-300">收藏</div>
