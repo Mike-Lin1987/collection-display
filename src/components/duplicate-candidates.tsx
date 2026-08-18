@@ -2,6 +2,7 @@
 
 import Image from "next/image";
 import type { DuplicateCandidate } from "@/lib/duplicate";
+import { containedImageStyle } from "../lib/imagePresentation";
 
 type DuplicateCandidatesProps = {
   candidates: DuplicateCandidate[];
@@ -40,6 +41,7 @@ export function DuplicateCandidates({
                   fill
                   sizes="80px"
                   className="object-contain"
+                  style={containedImageStyle}
                 />
               ) : null}
             </div>

@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { DatabaseSetupNotice } from "@/components/database-setup-notice";
 import { isDatabaseConfigured } from "@/lib/db";
+import { containedImageStyle } from "../../../lib/imagePresentation";
 import { getItemById } from "@/lib/items";
 import { formatDate, formatPrice } from "@/lib/utils";
 
@@ -49,6 +50,7 @@ export default async function ItemDetailPage({ params }: { params: Params }) {
                   preload
                   sizes="(min-width: 1024px) 65vw, 100vw"
                   className="object-contain"
+                  style={containedImageStyle}
                 />
               ) : null}
             </div>
@@ -65,6 +67,7 @@ export default async function ItemDetailPage({ params }: { params: Params }) {
                       fill
                       sizes="(min-width: 640px) 20vw, 33vw"
                       className="object-contain"
+                      style={containedImageStyle}
                     />
                   </div>
                 ))}

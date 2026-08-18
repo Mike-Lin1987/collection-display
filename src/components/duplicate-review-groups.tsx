@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { Loader2, ShieldCheck, Trash2, Unlink } from "lucide-react";
 import type { DuplicateCandidate } from "@/lib/duplicate";
+import { containedImageStyle } from "../lib/imagePresentation";
 import type { ItemView } from "@/lib/items";
 
 type ReviewGroup = { newItem: ItemView; candidates: DuplicateCandidate[] };
@@ -75,6 +76,7 @@ export function DuplicateReviewGroups({ initialGroups }: { initialGroups: Review
                     fill
                     sizes="(min-width: 1024px) 32vw, 100vw"
                     className="object-contain"
+                    style={containedImageStyle}
                   />
                 ) : null}
               </div>
@@ -94,6 +96,7 @@ export function DuplicateReviewGroups({ initialGroups }: { initialGroups: Review
                         fill
                         sizes="(min-width: 1280px) 22vw, (min-width: 640px) 45vw, 100vw"
                         className="object-contain"
+                        style={containedImageStyle}
                       />
                     ) : null}
                   </div>

@@ -4,9 +4,11 @@ import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { Camera, CheckCircle2, Images, Loader2, RefreshCcw, TriangleAlert, X } from "lucide-react";
+import { releaseBatchPhotoPreview, releaseBatchPhotoResources } from "@/lib/batchPhotoResources";
 import type { DuplicateCandidate } from "@/lib/duplicate";
 import { generateImageHash } from "@/lib/imageHash";
 import { normalizeImageFile } from "@/lib/imageNormalization";
+import { containedImageStyle } from "../lib/imagePresentation";
 
 type CategoryOption = { id: string; name: string };
 type PhotoState =
@@ -21,8 +23,8 @@ type PhotoState =
 
 type BatchPhoto = {
   id: string;
-  file: File;
-  previewUrl: string;
+  file?: File;
+  previewUrl?: string;
   state: PhotoState;
   error?: string;
   item?: {
@@ -73,13 +75,38 @@ export function BatchCollectionIntake({ categories }: { categories: CategoryOpti
     return () => {
       mountedRef.current = false;
       abortRef.current?.abort();
-      photosRef.current.forEach((photo) => URL.revokeObjectURL(photo.previewUrl));
+      photosRef.current.forEach((photo) => {
+        if (photo.previewUrl) URL.revokeObjectURL(photo.previewUrl);
+      });
     };
   }, []);
 
   function updatePhoto(id: string, patch: Partial<BatchPhoto>) {
     if (!mountedRef.current) return;
     setPhotos((current) => current.map((photo) => (photo.id === id ? { ...photo, ...patch } : photo)));
+  }
+
+  function replacePreview(id: string, previewUrl: string) {
+    if (!mountedRef.current) return;
+    setPhotos((current) =>
+      current.map((photo) => {
+        if (photo.id !== id) return photo;
+        return { ...releaseBatchPhotoPreview(photo), previewUrl };
+      }),
+    );
+  }
+
+  function finishPhoto(id: string, patch: Partial<BatchPhoto>, releaseFile: boolean) {
+    if (!mountedRef.current) return;
+    setPhotos((current) =>
+      current.map((photo) => {
+        if (photo.id !== id) return photo;
+        const released = releaseFile
+          ? releaseBatchPhotoResources(photo)
+          : releaseBatchPhotoPreview(photo);
+        return { ...released, ...patch };
+      }),
+    );
   }
 
   function choosePhotos(fileList: FileList | null) {
@@ -94,7 +121,6 @@ export function BatchCollectionIntake({ categories }: { categories: CategoryOpti
     const additions = selected.slice(0, Math.max(0, remaining)).map((file) => ({
       id: crypto.randomUUID(),
       file,
-      previewUrl: URL.createObjectURL(file),
       state: "queued" as const,
     }));
     setPhotos((current) => [...current, ...additions]);
@@ -103,18 +129,23 @@ export function BatchCollectionIntake({ categories }: { categories: CategoryOpti
   function removePhoto(id: string) {
     setPhotos((current) => {
       const target = current.find((photo) => photo.id === id);
-      if (target) URL.revokeObjectURL(target.previewUrl);
+      if (target?.previewUrl) URL.revokeObjectURL(target.previewUrl);
       return current.filter((photo) => photo.id !== id);
     });
   }
 
   async function processPhoto(photo: BatchPhoto, sequence: number) {
+    if (!photo.file) {
+      updatePhoto(photo.id, { state: "failed", error: "找不到原始照片，請移除後重新選擇。" });
+      return;
+    }
     const controller = new AbortController();
     abortRef.current = controller;
     updatePhoto(photo.id, { state: "resizing", error: undefined });
     try {
       const normalized = await normalizeImageFile(photo.file);
       if (controller.signal.aborted) return;
+      replacePreview(photo.id, URL.createObjectURL(normalized));
       const imageHash = await generateImageHash(normalized);
       if (controller.signal.aborted) return;
       updatePhoto(photo.id, { state: "recognizing" });
@@ -162,18 +193,18 @@ export function BatchCollectionIntake({ categories }: { categories: CategoryOpti
         recognitionError?: string | null;
         error?: string;
       };
-      updatePhoto(photo.id, {
+      finishPhoto(photo.id, {
         state: savedPayload.item!.recognitionStatus === "failed" ? "saved-needs-recognition" : "saved",
         item: savedPayload.item,
         candidates: savedPayload.candidates || [],
         error: savedPayload.recognitionError || undefined,
-      });
+      }, true);
     } catch (reason) {
       if (reason instanceof Error && reason.name === "AbortError") return;
-      updatePhoto(photo.id, {
+      finishPhoto(photo.id, {
         state: "failed",
         error: reason instanceof Error ? reason.message : "照片處理失敗。",
-      });
+      }, false);
     } finally {
       abortRef.current = null;
     }
@@ -296,19 +327,28 @@ export function BatchCollectionIntake({ categories }: { categories: CategoryOpti
               <article key={photo.id} className="rounded-[10px] border border-stone-200 p-3">
                 <div className="flex gap-3">
                   <div className="relative h-24 w-24 shrink-0 overflow-hidden rounded-[8px] bg-stone-100">
-                    <Image
-                      src={photo.previewUrl}
-                      alt={photo.item?.name || photo.file.name}
-                      fill
-                      unoptimized
-                      sizes="96px"
-                      className="object-contain"
-                    />
+                    {photo.item?.mainImageUrl || photo.previewUrl ? (
+                      <Image
+                        src={photo.item?.mainImageUrl || photo.previewUrl!}
+                        alt={photo.item?.name || photo.file?.name || "收藏品照片"}
+                        fill
+                        unoptimized={Boolean(photo.previewUrl && !photo.item?.mainImageUrl)}
+                        sizes="96px"
+                        className="object-contain"
+                        style={containedImageStyle}
+                      />
+                    ) : (
+                      <span className="flex h-full w-full items-center justify-center text-stone-400">
+                        <Images className="h-6 w-6" aria-hidden="true" />
+                      </span>
+                    )}
                   </div>
                   <div className="min-w-0 flex-1">
                     <div className="flex items-start justify-between gap-3">
                       <div>
-                        <p className="truncate font-medium text-stone-950">{photo.item?.name || photo.file.name}</p>
+                        <p className="truncate font-medium text-stone-950">
+                          {photo.item?.name || photo.file?.name || "收藏品照片"}
+                        </p>
                         <p className="mt-1 flex items-center gap-1 text-sm text-stone-500">
                           {photo.state === "saved" ? <CheckCircle2 className="h-4 w-4 text-emerald-600" /> : null}
                           {photo.state === "failed" || photo.state === "saved-needs-recognition" ? <TriangleAlert className="h-4 w-4 text-amber-600" /> : null}

@@ -7,6 +7,7 @@ import { Camera, CheckCircle2, Loader2, Plus, Trash2 } from "lucide-react";
 import type { DuplicateCandidate } from "@/lib/duplicate";
 import { generateImageHash } from "@/lib/imageHash";
 import { normalizeImageFile } from "@/lib/imageNormalization";
+import { containedImageStyle } from "../lib/imagePresentation";
 import type { ItemView } from "@/lib/items";
 import { DuplicateCandidates } from "./duplicate-candidates";
 
@@ -295,6 +296,7 @@ export function ItemForm({ categories, item }: ItemFormProps) {
                   unoptimized={Boolean(mainPreviewUrl)}
                   sizes="(min-width: 1024px) 50vw, 100vw"
                   className="object-contain"
+                  style={containedImageStyle}
                 />
               ) : (
                 <span className="flex flex-col items-center gap-2 text-sm text-stone-500">
@@ -334,6 +336,7 @@ export function ItemForm({ categories, item }: ItemFormProps) {
                       unoptimized={Boolean(image.previewUrl)}
                       sizes="(min-width: 640px) 25vw, 50vw"
                       className="object-contain"
+                      style={containedImageStyle}
                     />
                     <button
                       type="button"

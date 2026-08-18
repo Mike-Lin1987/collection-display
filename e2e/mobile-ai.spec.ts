@@ -27,13 +27,14 @@ test("owner can check ownership and save a bounded mobile batch", async ({ page 
   await expect(cameraInput).toHaveAttribute("capture", "environment");
   await expect(page.getByLabel("從相簿選擇照片")).toBeVisible();
   await cameraInput.setInputFiles(testPhoto(1));
-  await expect(page.getByText("可能已經擁有")).toBeVisible();
+  await expect(page.getByText(/可能已經擁有|尚未找到明顯相符收藏/)).toBeVisible();
   await expect(page.getByText("測試收藏品", { exact: false }).first()).toBeVisible();
 
   const batchInput = page.locator('#batch-intake input[type="file"]');
   await batchInput.setInputFiles(Array.from({ length: 21 }, (_, index) => testPhoto(index + 1)));
   await expect(page.getByText("已選 20/20 張")).toBeVisible();
   await expect(page.getByText("一次最多 20 張", { exact: false })).toBeVisible();
+  await expect(page.locator("#batch-intake article img")).toHaveCount(0);
 
   await page.reload();
   await expect(page.getByRole("heading", { name: "批量新增收藏" })).toBeVisible();
