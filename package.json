@@ -9,7 +9,7 @@
     "start": "vinext start",
     "lint": "eslint",
     "typecheck": "tsc --noEmit",
-    "test": "npm run test:unit && npm run test:worker",
+    "test": "npm run test:unit && npm run test:worker && npm run test:e2e:camera",
     "test:unit": "vitest run --config vitest.config.ts",
     "test:worker": "vitest run --config vitest.worker.config.ts",
     "test:e2e:camera": "playwright test e2e/mobile-camera-control.spec.ts",
