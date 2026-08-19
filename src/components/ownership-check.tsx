@@ -99,7 +99,7 @@ export function OwnershipCheck() {
 
       <div className="mt-5 grid gap-5 lg:grid-cols-[260px_minmax(0,1fr)]">
         <div>
-          <label className="relative flex aspect-[4/3] cursor-pointer items-center justify-center overflow-hidden rounded-[10px] border border-dashed border-stone-300 bg-stone-50">
+          <label className="relative flex aspect-[4/3] cursor-pointer items-center justify-center overflow-hidden rounded-[10px] border border-dashed border-stone-300 bg-stone-50 focus-within:ring-2 focus-within:ring-amber-500 focus-within:ring-offset-2">
             {previewUrl ? (
               <Image
                 src={previewUrl}
@@ -121,7 +121,7 @@ export function OwnershipCheck() {
               type="file"
               accept="image/*,.heic,.heif"
               capture="environment"
-              className="sr-only"
+              className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
               disabled={busy}
               onChange={(event) => check(event.target.files?.[0])}
             />
