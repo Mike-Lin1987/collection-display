@@ -100,6 +100,12 @@ npm run migration:local -- "完整路徑/照片"
 
 ## 驗證
 
+第一次在本機執行瀏覽器測試前，先安裝 Chromium 與 WebKit：
+
+```bash
+npm run test:e2e:install
+```
+
 ```bash
 npm run typecheck
 npm run lint
@@ -107,10 +113,10 @@ npm test
 npm run build
 ```
 
-完整驗證包含 D1 CRUD、公開寫入、R2 上傳與孤立圖片清理、Possible Match、可重試搬移、圖片校驗、Vinext production build，以及桌面與手機瀏覽器檢查。
+完整驗證包含 D1 CRUD、公開寫入、R2 上傳與孤立圖片清理、Possible Match、可重試搬移、圖片校驗、Vinext production build，以及 Android Chromium 與 iPhone WebKit 的手機相機流程。GitHub CI 會使用 Playwright 官方建議的 `--with-deps` 安裝瀏覽器與 Linux 系統套件。
 
 ## 部署
 
 部署由 GPT Sites 管理。`.openai/hosting.json` 只保存 Sites 專案 ID 與 binding 名稱。每次部署前必須完成驗證、提交並推送完全相同的原始碼，再建立 Sites 版本。
 
-目前正式部署為 GPT Sites 第 5 版，存取模式為公開。舊 Vercel 與 Supabase 專案已刪除，不應再加入相關環境變數或部署步驟。
+目前正式站的存取模式為公開。舊 Vercel 與 Supabase 專案已刪除，不應再加入相關環境變數或部署步驟。
