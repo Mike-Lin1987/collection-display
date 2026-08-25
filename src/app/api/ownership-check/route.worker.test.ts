@@ -19,25 +19,38 @@ describe("Ownership Check API", () => {
       ),
     ]);
 
-    for (let index = 1; index <= 4; index += 1) {
+    for (let index = 1; index <= 80; index += 1) {
       await env.DB.prepare(
         "INSERT INTO items (id, category_id, name, brand, model_no, image_hash, currency, status, quantity, is_duplicate, search_text) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
       )
         .bind(
           `item-${index}`,
           "category-1",
-          `皮卡丘收藏 ${index}`,
-          "Pokemon Center",
-          "PK-001",
-          "1".repeat(64),
+          index === 1 ? "皮卡丘收藏" : `皮卡丘收藏 ${index}`,
+          index === 1 ? "Pokemon Center" : "其他品牌",
+          index === 1 ? "PK-001" : `OTHER-${index}`,
+          index === 1 ? "1".repeat(64) : "0".repeat(64),
           "TWD",
           "展示中",
           1,
           0,
-          `皮卡丘收藏 ${index} pokemon center pk-001`,
+          index === 1
+            ? "皮卡丘收藏 pokemon center pk-001"
+            : `皮卡丘收藏 ${index} 其他品牌 other-${index}`,
         )
         .run();
     }
+
+    await env.DB.batch([
+      env.DB.prepare("INSERT INTO tags (id, name) VALUES (?, ?)").bind("tag-1", "寶可夢"),
+      env.DB.prepare("INSERT INTO item_tags (item_id, tag_id) VALUES (?, ?)").bind(
+        "item-1",
+        "tag-1",
+      ),
+      env.DB.prepare(
+        "INSERT INTO item_images (id, item_id, image_key, image_hash, sort_order) VALUES (?, ?, ?, ?, ?)",
+      ).bind("image-1", "item-1", "items/item-1/detail.webp", "1".repeat(64), 0),
+    ]);
   });
 
   it("rejects an unauthenticated check before making a paid AI request", async () => {
@@ -59,7 +72,7 @@ describe("Ownership Check API", () => {
     openAiFetch.mockRestore();
   });
 
-  it("recognizes one photo, returns at most three matches, and persists nothing", async () => {
+  it("recognizes one photo within a bounded D1 query budget and preserves match details", async () => {
     const beforeItems = await env.DB.prepare("SELECT COUNT(*) AS count FROM items").first<{
       count: number;
     }>();
@@ -97,6 +110,7 @@ describe("Ownership Check API", () => {
     formData.set("file", new File([new Uint8Array([1, 2, 3])], "check.jpg", { type: "image/jpeg" }));
     formData.set("imageHash", "1".repeat(64));
     formData.set("categoryId", "category-1");
+    const prepareSpy = vi.spyOn(env.DB, "prepare");
 
     const response = await POST(
       new Request("https://museum.test/api/ownership-check", {
@@ -115,8 +129,14 @@ describe("Ownership Check API", () => {
     expect(payload.candidates).toHaveLength(3);
     expect(payload.candidates[0]).toMatchObject({
       score: expect.any(Number),
+      item: {
+        id: "item-1",
+        images: [{ id: "image-1" }],
+        tags: ["寶可夢"],
+      },
       reasons: expect.arrayContaining(["品牌相同", "型號 / 商品碼相同"]),
     });
+    expect(prepareSpy.mock.calls.length).toBeLessThanOrEqual(10);
 
     expect(openAiFetch).toHaveBeenCalledTimes(1);
     const [, requestInit] = openAiFetch.mock.calls[0];
