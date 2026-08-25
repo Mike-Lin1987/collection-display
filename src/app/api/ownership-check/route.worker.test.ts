@@ -19,7 +19,7 @@ describe("Ownership Check API", () => {
       ),
     ]);
 
-    for (let index = 1; index <= 4; index += 1) {
+    for (let index = 1; index <= 40; index += 1) {
       await env.DB.prepare(
         "INSERT INTO items (id, category_id, name, brand, model_no, image_hash, currency, status, quantity, is_duplicate, search_text) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
       )
@@ -97,6 +97,7 @@ describe("Ownership Check API", () => {
     formData.set("file", new File([new Uint8Array([1, 2, 3])], "check.jpg", { type: "image/jpeg" }));
     formData.set("imageHash", "1".repeat(64));
     formData.set("categoryId", "category-1");
+    const prepareSpy = vi.spyOn(env.DB, "prepare");
 
     const response = await POST(
       new Request("https://museum.test/api/ownership-check", {
@@ -117,6 +118,7 @@ describe("Ownership Check API", () => {
       score: expect.any(Number),
       reasons: expect.arrayContaining(["品牌相同", "型號 / 商品碼相同"]),
     });
+    expect(prepareSpy.mock.calls.length).toBeLessThanOrEqual(10);
 
     expect(openAiFetch).toHaveBeenCalledTimes(1);
     const [, requestInit] = openAiFetch.mock.calls[0];

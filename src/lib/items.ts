@@ -88,35 +88,23 @@ type ImageRecord = {
   sortOrder: number;
 };
 
+type RelatedImageRecord = ImageRecord & {
+  itemId: string;
+};
+
+type RelatedTagRecord = {
+  itemId: string;
+  name: string;
+};
+
+const RELATED_ITEMS_BATCH_SIZE = 75;
+
 function normalizeTimestamp(value: string) {
   if (value.includes("T")) return value;
   return `${value.replace(" ", "T")}Z`;
 }
 
-async function hydrateItem(item: ItemRecord): Promise<ItemView> {
-  const db = getDb();
-  const [imagesResult, tagsResult] = await Promise.all([
-    db
-      .prepare(
-        `SELECT id, image_key AS imageKey, image_hash AS imageHash, sort_order AS sortOrder
-         FROM item_images
-         WHERE item_id = ?
-         ORDER BY sort_order ASC, created_at ASC`,
-      )
-      .bind(item.id)
-      .all<ImageRecord>(),
-    db
-      .prepare(
-        `SELECT tags.name AS name
-         FROM tags
-         INNER JOIN item_tags ON item_tags.tag_id = tags.id
-         WHERE item_tags.item_id = ?
-         ORDER BY tags.name ASC`,
-      )
-      .bind(item.id)
-      .all<{ name: string }>(),
-  ]);
-
+function toItemView(item: ItemRecord, images: ImageRecord[], tags: string[]): ItemView {
   return {
     id: item.id,
     categoryId: item.categoryId,
@@ -153,14 +141,64 @@ async function hydrateItem(item: ItemRecord): Promise<ItemView> {
     searchText: item.searchText,
     createdAt: normalizeTimestamp(item.createdAt),
     updatedAt: normalizeTimestamp(item.updatedAt),
-    images: imagesResult.results.map((image) => ({
+    images: images.map((image) => ({
       id: image.id,
       imageUrl: imageUrlFromKey(image.imageKey) ?? "",
       imageHash: image.imageHash,
       sortOrder: image.sortOrder,
     })),
-    tags: tagsResult.results.map((tag) => tag.name),
+    tags,
   };
+}
+
+async function hydrateItems(items: ItemRecord[]): Promise<ItemView[]> {
+  if (!items.length) return [];
+
+  const db = getDb();
+  const imagesByItem = new Map<string, ImageRecord[]>();
+  const tagsByItem = new Map<string, string[]>();
+
+  for (let offset = 0; offset < items.length; offset += RELATED_ITEMS_BATCH_SIZE) {
+    const itemIds = items.slice(offset, offset + RELATED_ITEMS_BATCH_SIZE).map((item) => item.id);
+    const placeholders = itemIds.map(() => "?").join(", ");
+    const [imagesResult, tagsResult] = await Promise.all([
+      db
+        .prepare(
+          `SELECT item_id AS itemId, id, image_key AS imageKey, image_hash AS imageHash,
+                  sort_order AS sortOrder
+           FROM item_images
+           WHERE item_id IN (${placeholders})
+           ORDER BY item_id ASC, sort_order ASC, created_at ASC`,
+        )
+        .bind(...itemIds)
+        .all<RelatedImageRecord>(),
+      db
+        .prepare(
+          `SELECT item_tags.item_id AS itemId, tags.name AS name
+           FROM tags
+           INNER JOIN item_tags ON item_tags.tag_id = tags.id
+           WHERE item_tags.item_id IN (${placeholders})
+           ORDER BY item_tags.item_id ASC, tags.name ASC`,
+        )
+        .bind(...itemIds)
+        .all<RelatedTagRecord>(),
+    ]);
+
+    for (const image of imagesResult.results) {
+      const images = imagesByItem.get(image.itemId) ?? [];
+      images.push(image);
+      imagesByItem.set(image.itemId, images);
+    }
+    for (const tag of tagsResult.results) {
+      const tags = tagsByItem.get(tag.itemId) ?? [];
+      tags.push(tag.name);
+      tagsByItem.set(tag.itemId, tags);
+    }
+  }
+
+  return items.map((item) =>
+    toItemView(item, imagesByItem.get(item.id) ?? [], tagsByItem.get(item.id) ?? []),
+  );
 }
 
 const itemSelect = `
@@ -201,7 +239,7 @@ const itemSelect = `
 async function readItems(suffix: string, bindings: unknown[] = []) {
   const statement = getDb().prepare(`${itemSelect} ${suffix}`).bind(...bindings);
   const result = await statement.all<ItemRecord>();
-  return Promise.all(result.results.map(hydrateItem));
+  return hydrateItems(result.results);
 }
 
 export async function getItemById(id: string) {
@@ -212,7 +250,7 @@ export async function getItemById(id: string) {
     .bind(id)
     .first<ItemRecord>();
 
-  return item ? hydrateItem(item) : null;
+  return item ? (await hydrateItems([item]))[0] : null;
 }
 
 export async function getItemsByCategory(categoryId: string) {
@@ -401,7 +439,7 @@ export async function getItemByIntakeKey(intakeKey: string) {
     .prepare(`${itemSelect} WHERE items.intake_key = ? LIMIT 1`)
     .bind(intakeKey)
     .first<ItemRecord>();
-  return item ? hydrateItem(item) : null;
+  return item ? (await hydrateItems([item]))[0] : null;
 }
 
 export async function updateItem(id: string, input: unknown) {
